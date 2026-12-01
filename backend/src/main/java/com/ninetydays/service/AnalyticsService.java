@@ -28,15 +28,15 @@ public class AnalyticsService {
     private final StreakAndAchievementService streakService;
 
     public AnalyticsService(ChallengeRepository challengeRepository,
-                            ChallengeTaskRepository taskRepository,
-                            TaskCompletionRepository completionRepository,
-                            AchievementDefinitionRepository achievementDefRepository,
-                            UserAchievementRepository userAchievementRepository,
-                            ActivityLogRepository activityLogRepository,
-                            AuthService authService,
-                            ChallengeService challengeService,
-                            TaskService taskService,
-                            StreakAndAchievementService streakService) {
+            ChallengeTaskRepository taskRepository,
+            TaskCompletionRepository completionRepository,
+            AchievementDefinitionRepository achievementDefRepository,
+            UserAchievementRepository userAchievementRepository,
+            ActivityLogRepository activityLogRepository,
+            AuthService authService,
+            ChallengeService challengeService,
+            TaskService taskService,
+            StreakAndAchievementService streakService) {
         this.challengeRepository = challengeRepository;
         this.taskRepository = taskRepository;
         this.completionRepository = completionRepository;
@@ -56,7 +56,8 @@ public class AnalyticsService {
 
         // Batch-load core data once
         List<Challenge> challengeEntities = challengeRepository.findByUserIdOrderByCreatedAtDesc(user.getId());
-        List<ChallengeTask> allTasks = taskRepository.findByUserIdAndIsActiveTrueOrderByScheduledTimeAscCreatedAtAsc(user.getId());
+        List<ChallengeTask> allTasks = taskRepository
+                .findByUserIdAndIsActiveTrueOrderByScheduledTimeAscCreatedAtAsc(user.getId());
         List<TaskCompletion> allCompletions = completionRepository.findByUserIdWithDetails(user.getId());
 
         Map<Long, List<ChallengeTask>> tasksByChallenge = allTasks.stream()
@@ -69,8 +70,7 @@ public class AnalyticsService {
                 .map(c -> challengeService.toResponse(
                         c,
                         tasksByChallenge.getOrDefault(c.getId(), Collections.emptyList()),
-                        completionsByChallenge.getOrDefault(c.getId(), Collections.emptyList())
-                ))
+                        completionsByChallenge.getOrDefault(c.getId(), Collections.emptyList())))
                 .collect(Collectors.toList());
 
         List<TaskResponse> todaysTasks = taskService.getTasksForDateFromData(allTasks, allCompletions, today, null);
@@ -91,11 +91,14 @@ public class AnalyticsService {
                 .orElse(90);
 
         double overallPct = activeChallenges.isEmpty() ? 0.0
-                : Math.round(activeChallenges.stream().mapToDouble(ChallengeResponse::getProgressPercentage).average().orElse(0.0) * 10.0) / 10.0;
+                : Math.round(activeChallenges.stream().mapToDouble(ChallengeResponse::getProgressPercentage).average()
+                        .orElse(0.0) * 10.0) / 10.0;
 
-        // Compute 36 days (5 weeks + 1 day) once, slice last 7 days for dailyChart and group into weeks for weeklyChart
+        // Compute 36 days (5 weeks + 1 day) once, slice last 7 days for dailyChart and
+        // group into weeks for weeklyChart
         LocalDate weeklyStart = today.minusWeeks(5);
-        List<ChartPoint> fullTrend = buildDailyTrendFromData(challengeEntities, allTasks, allCompletions, weeklyStart, today);
+        List<ChartPoint> fullTrend = buildDailyTrendFromData(challengeEntities, allTasks, allCompletions, weeklyStart,
+                today);
         int dailyStartIdx = Math.max(0, fullTrend.size() - 7);
         List<ChartPoint> dailyChart = new ArrayList<>(fullTrend.subList(dailyStartIdx, fullTrend.size()));
         List<ChartPoint> weeklyChart = groupWeeklyFromDaily(fullTrend);
@@ -109,7 +112,8 @@ public class AnalyticsService {
         dto.setLongestStreak(streaks.longestStreak);
         dto.setTotalCompletedTasks(totalCompleted);
         dto.setPendingTasksToday(pendingToday);
-        dto.setMotivationalMessage(buildMotivation(currentDay, streaks.currentStreak, todaysTasks.size(), pendingToday));
+        dto.setMotivationalMessage(
+                buildMotivation(currentDay, streaks.currentStreak, todaysTasks.size(), pendingToday));
         dto.setChallenges(activeChallenges);
         dto.setTodaysTasks(todaysTasks);
         dto.setDailyChart(dailyChart);
@@ -117,7 +121,8 @@ public class AnalyticsService {
         dto.setAchievements(getAchievementsForUser(user.getId()));
         dto.setUpcomingMilestones(buildUpcomingMilestones(activeChallenges));
         dto.setRecentActivity(activityLogRepository.findTop15ByUserIdOrderByCreatedAtDesc(user.getId()).stream()
-                .map(a -> new ActivityLogDto(a.getId(), a.getActivityType(), a.getTitle(), a.getDescription(), a.getCreatedAt()))
+                .map(a -> new ActivityLogDto(a.getId(), a.getActivityType(), a.getTitle(), a.getDescription(),
+                        a.getCreatedAt()))
                 .collect(Collectors.toList()));
         return dto;
     }
@@ -129,7 +134,8 @@ public class AnalyticsService {
         LocalDate start = startDate != null ? startDate : end.minusDays(29);
 
         List<Challenge> challenges = challengeId != null
-                ? challengeRepository.findByIdAndUserId(challengeId, user.getId()).map(Collections::singletonList).orElse(Collections.emptyList())
+                ? challengeRepository.findByIdAndUserId(challengeId, user.getId()).map(Collections::singletonList)
+                        .orElse(Collections.emptyList())
                 : challengeRepository.findByUserIdOrderByCreatedAtDesc(user.getId());
 
         List<ChallengeTask> allTasks = challengeId != null
@@ -159,7 +165,8 @@ public class AnalyticsService {
         Map<String, Long> catCounts = new HashMap<>();
         Map<String, String> catColors = new HashMap<>();
         for (TaskCompletion tc : rangeCompletions) {
-            if (!"COMPLETED".equals(tc.getStatus())) continue;
+            if (!"COMPLETED".equals(tc.getStatus()))
+                continue;
             ChallengeCategory cat = tc.getChallenge().getCategory();
             catCounts.merge(cat.getName(), 1L, Long::sum);
             catColors.put(cat.getName(), cat.getColor());
@@ -195,16 +202,15 @@ public class AnalyticsService {
             UserAchievement ua = unlockedMap.get(def.getId());
             return new AchievementDto(
                     def.getId(), def.getCode(), def.getTitle(), def.getDescription(),
-                    def.getIcon(), def.getBadgeColor(), ua != null, ua != null ? ua.getUnlockedAt() : null
-            );
+                    def.getIcon(), def.getBadgeColor(), ua != null, ua != null ? ua.getUnlockedAt() : null);
         }).collect(Collectors.toList());
     }
 
     private List<ChartPoint> buildDailyTrendFromData(List<Challenge> challenges,
-                                                     List<ChallengeTask> allTasks,
-                                                     List<TaskCompletion> completions,
-                                                     LocalDate start,
-                                                     LocalDate end) {
+            List<ChallengeTask> allTasks,
+            List<TaskCompletion> completions,
+            LocalDate start,
+            LocalDate end) {
         Set<Long> challengeIds = challenges.stream().map(Challenge::getId).collect(Collectors.toSet());
         List<ChallengeTask> relevantTasks = allTasks.stream()
                 .filter(t -> !"ARCHIVED".equalsIgnoreCase(t.getChallenge().getStatus()))
@@ -212,7 +218,8 @@ public class AnalyticsService {
                 .collect(Collectors.toList());
 
         Map<LocalDate, Long> completedByDate = completions.stream()
-                .filter(c -> "COMPLETED".equals(c.getStatus()) && !c.getScheduledDate().isBefore(start) && !c.getScheduledDate().isAfter(end))
+                .filter(c -> "COMPLETED".equals(c.getStatus()) && !c.getScheduledDate().isBefore(start)
+                        && !c.getScheduledDate().isAfter(end))
                 .collect(Collectors.groupingBy(TaskCompletion::getScheduledDate, Collectors.counting()));
 
         DateTimeFormatter fmt = DateTimeFormatter.ofPattern("MMM d");

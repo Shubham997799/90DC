@@ -2,6 +2,7 @@ import api from './api';
 
 export const authService = {
   login: (data) => api.post('/auth/login', data).then((r) => r.data.data),
+  googleLogin: (idToken) => api.post('/auth/google', { idToken }).then((r) => r.data.data),
   register: (data) => api.post('/auth/register', data).then((r) => r.data.data),
   forgotPassword: (data) => api.post('/auth/forgot-password', data).then((r) => r.data),
   resetPassword: (data) => api.post('/auth/reset-password', data).then((r) => r.data),

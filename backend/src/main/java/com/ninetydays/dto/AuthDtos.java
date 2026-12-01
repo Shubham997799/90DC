@@ -111,4 +111,12 @@ public class AuthDtos {
         public String getToken() { return token; }
         public UserSummaryDto getUser() { return user; }
     }
+
+    public static class GoogleAuthRequest {
+        @NotBlank(message = "Google ID token is required")
+        private String idToken;
+
+        public String getIdToken() { return idToken; }
+        public void setIdToken(String idToken) { this.idToken = idToken; }
+    }
 }

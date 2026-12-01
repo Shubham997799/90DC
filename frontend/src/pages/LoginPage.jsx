@@ -5,7 +5,7 @@ import { authService } from '../services/domainServices';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 
-const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || '';
+const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || '374292779795-ad17q3u5djaqvumu17htr9ohc04j8j04.apps.googleusercontent.com';
 
 function GoogleLogo() {
   return (

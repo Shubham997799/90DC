@@ -45,14 +45,34 @@ public class ChallengeService {
         this.streakAndAchievementService = streakAndAchievementService;
     }
 
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public List<ChallengeResponse> getChallenges(String status) {
         User user = authService.getCurrentUser();
         List<Challenge> list = (status != null && !status.trim().isEmpty() && !"ALL".equalsIgnoreCase(status))
                 ? challengeRepository.findByUserIdAndStatusOrderByCreatedAtDesc(user.getId(), status.toUpperCase())
                 : challengeRepository.findByUserIdOrderByCreatedAtDesc(user.getId());
-        return list.stream().map(this::toResponse).collect(Collectors.toList());
+        if (list.isEmpty()) {
+            return Collections.emptyList();
+        }
+        Map<Long, List<ChallengeTask>> tasksByChallenge = taskRepository
+                .findByUserIdAndIsActiveTrueOrderByScheduledTimeAscCreatedAtAsc(user.getId())
+                .stream()
+                .collect(Collectors.groupingBy(t -> t.getChallenge().getId()));
+        Map<Long, List<TaskCompletion>> completionsByChallenge = completionRepository
+                .findByUserIdWithDetails(user.getId())
+                .stream()
+                .collect(Collectors.groupingBy(tc -> tc.getChallenge().getId()));
+
+        return list.stream()
+                .map(c -> toResponse(
+                        c,
+                        tasksByChallenge.getOrDefault(c.getId(), Collections.emptyList()),
+                        completionsByChallenge.getOrDefault(c.getId(), Collections.emptyList())
+                ))
+                .collect(Collectors.toList());
     }
 
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public ChallengeResponse getChallenge(Long id) {
         User user = authService.getCurrentUser();
         Challenge challenge = challengeRepository.findByIdAndUserId(id, user.getId())
@@ -147,6 +167,14 @@ public class ChallengeService {
     }
 
     public ChallengeResponse toResponse(Challenge c) {
+        List<ChallengeTask> activeTasks = taskRepository.findByChallengeIdAndUserIdAndIsActiveTrueOrderByCreatedAtAsc(
+                c.getId(), c.getUser().getId());
+        List<TaskCompletion> completions = completionRepository.findByChallengeIdAndScheduledDateBetween(
+                c.getId(), c.getStartDate(), c.getEndDate());
+        return toResponse(c, activeTasks, completions);
+    }
+
+    public ChallengeResponse toResponse(Challenge c, List<ChallengeTask> activeTasks, List<TaskCompletion> completions) {
         ChallengeResponse dto = new ChallengeResponse();
         dto.setId(c.getId());
         dto.setName(c.getName());
@@ -171,28 +199,33 @@ public class ChallengeService {
         dto.setCurrentDay(currentDay);
         dto.setRemainingDays(Math.max(0, c.getDurationDays() - currentDay));
 
-        List<ChallengeTask> activeTasks = taskRepository.findByChallengeIdAndUserIdAndIsActiveTrueOrderByCreatedAtAsc(
-                c.getId(), c.getUser().getId());
         dto.setTotalTasks((long) activeTasks.size());
 
-        List<TaskCompletion> completions = completionRepository.findByChallengeIdAndScheduledDateBetween(
-                c.getId(), c.getStartDate(), c.getEndDate());
-        long completedCount = completions.stream().filter(tc -> "COMPLETED".equals(tc.getStatus())).count();
+        long completedCount = 0;
+        Map<LocalDate, Long> completedByDate = new HashMap<>();
+        for (TaskCompletion tc : completions) {
+            if ("COMPLETED".equals(tc.getStatus())
+                    && !tc.getScheduledDate().isBefore(c.getStartDate())
+                    && !tc.getScheduledDate().isAfter(c.getEndDate())) {
+                completedCount++;
+                completedByDate.merge(tc.getScheduledDate(), 1L, Long::sum);
+            }
+        }
         dto.setCompletedTasksCount(completedCount);
 
-        Map<LocalDate, Long> completedByDate = completions.stream()
-                .filter(tc -> "COMPLETED".equals(tc.getStatus()))
-                .collect(Collectors.groupingBy(TaskCompletion::getScheduledDate, Collectors.counting()));
-
         int completedDays = 0;
+        long totalScheduledSoFar = 0;
         LocalDate upTo = today.isBefore(c.getEndDate()) ? today : c.getEndDate();
         if (!upTo.isBefore(c.getStartDate()) && !activeTasks.isEmpty()) {
             for (LocalDate d = c.getStartDate(); !d.isAfter(upTo); d = d.plusDays(1)) {
-                final LocalDate dayDate = d;
-                long scheduledForDay = activeTasks.stream()
-                        .filter(t -> taskService.isTaskScheduledForDate(t, c, dayDate))
-                        .count();
-                long doneForDay = completedByDate.getOrDefault(dayDate, 0L);
+                long scheduledForDay = 0;
+                for (ChallengeTask t : activeTasks) {
+                    if (taskService.isTaskScheduledForDate(t, c, d)) {
+                        scheduledForDay++;
+                    }
+                }
+                totalScheduledSoFar += scheduledForDay;
+                long doneForDay = completedByDate.getOrDefault(d, 0L);
                 if (scheduledForDay > 0 && doneForDay >= scheduledForDay) {
                     completedDays++;
                 }
@@ -200,17 +233,8 @@ public class ChallengeService {
         }
         dto.setCompletedDays(completedDays);
 
-        // Calculate real progress percentage based on elapsed/completed days or tasks
         double pct = 0.0;
         if (!activeTasks.isEmpty() && currentDay > 0) {
-            long totalScheduledSoFar = 0;
-            LocalDate endCalc = today.isBefore(c.getEndDate()) ? today : c.getEndDate();
-            for (LocalDate d = c.getStartDate(); !d.isAfter(endCalc); d = d.plusDays(1)) {
-                final LocalDate dayDate = d;
-                totalScheduledSoFar += activeTasks.stream()
-                        .filter(t -> taskService.isTaskScheduledForDate(t, c, dayDate))
-                        .count();
-            }
             if (totalScheduledSoFar > 0) {
                 pct = Math.min(100.0, Math.round((completedCount * 1000.0) / totalScheduledSoFar) / 10.0);
             }

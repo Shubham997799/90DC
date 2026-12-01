@@ -62,6 +62,7 @@ public class TaskService {
         return true;
     }
 
+    @Transactional(readOnly = true)
     public List<TaskResponse> getTasksForDate(LocalDate date, Long challengeId) {
         User user = authService.getCurrentUser();
         LocalDate targetDate = date != null ? date : LocalDate.now();
@@ -71,7 +72,12 @@ public class TaskService {
                 : taskRepository.findByUserIdAndIsActiveTrueOrderByScheduledTimeAscCreatedAtAsc(user.getId());
 
         List<TaskCompletion> completions = completionRepository.findByUserIdAndScheduledDate(user.getId(), targetDate);
-        Map<Long, TaskCompletion> completionMap = completions.stream()
+        return getTasksForDateFromData(tasks, completions, targetDate, challengeId);
+    }
+
+    public List<TaskResponse> getTasksForDateFromData(List<ChallengeTask> tasks, List<TaskCompletion> completionsForDate, LocalDate targetDate, Long challengeId) {
+        Map<Long, TaskCompletion> completionMap = completionsForDate.stream()
+                .filter(c -> targetDate.equals(c.getScheduledDate()))
                 .collect(Collectors.toMap(c -> c.getTask().getId(), c -> c, (a, b) -> a));
 
         LocalDate today = LocalDate.now();
@@ -99,6 +105,7 @@ public class TaskService {
         return result;
     }
 
+    @Transactional(readOnly = true)
     public List<TaskResponse> getTaskHistory(Long challengeId, LocalDate startDate, LocalDate endDate) {
         User user = authService.getCurrentUser();
         LocalDate end = endDate != null ? endDate : LocalDate.now();

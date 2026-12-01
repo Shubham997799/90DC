@@ -65,6 +65,7 @@ export const journalService = {
 
 export const notificationService = {
   getAll: () => api.get('/notifications').then((r) => r.data.data),
+  getUnreadCount: () => api.get('/notifications/unread-count').then((r) => r.data.data),
   markRead: (id) => api.patch(`/notifications/${id}/read`).then((r) => r.data.data),
   markAllRead: () => api.patch('/notifications/read-all').then((r) => r.data),
 };

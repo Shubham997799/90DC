@@ -11,7 +11,7 @@ export default function Navbar({ onMenuClick, pageTitle }) {
   const [unreadCount, setUnreadCount] = useState(0);
 
   useEffect(() => {
-    notificationService.getAll()
+    notificationService.getUnreadCount()
       .then((res) => setUnreadCount(res.unreadCount || 0))
       .catch(() => {});
   }, []);

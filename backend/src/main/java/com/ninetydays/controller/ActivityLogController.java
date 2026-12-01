@@ -33,7 +33,7 @@ public class ActivityLogController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate) {
         User user = authService.getCurrentUser();
-        List<ActivityLog> logs = activityLogRepository.findByUserIdOrderByCreatedAtDesc(user.getId());
+        List<ActivityLog> logs = activityLogRepository.findTop100ByUserIdOrderByCreatedAtDesc(user.getId());
 
         List<ActivityLogDto> filtered = logs.stream()
                 .filter(l -> type == null || type.isEmpty() || "ALL".equalsIgnoreCase(type) || type.equalsIgnoreCase(l.getActivityType()))

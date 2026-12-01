@@ -4,7 +4,7 @@
 !.env.example
 
 # Spring Boot
-backend/src/main/resources/application-local.yml
+backend/src/main/resources/application-local.yml	
 backend/target/
 backend/build/
 

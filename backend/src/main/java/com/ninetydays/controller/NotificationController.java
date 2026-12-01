@@ -36,6 +36,13 @@ public class NotificationController {
         return ResponseEntity.ok(ApiResponse.ok(result));
     }
 
+    @GetMapping("/unread-count")
+    public ResponseEntity<ApiResponse<Map<String, Long>>> getUnreadCount() {
+        User user = authService.getCurrentUser();
+        long unreadCount = notificationRepository.countByUserIdAndIsReadFalse(user.getId());
+        return ResponseEntity.ok(ApiResponse.ok(Collections.singletonMap("unreadCount", unreadCount)));
+    }
+
     @PatchMapping("/{id}/read")
     public ResponseEntity<ApiResponse<Map<String, Object>>> markRead(@PathVariable Long id) {
         User user = authService.getCurrentUser();

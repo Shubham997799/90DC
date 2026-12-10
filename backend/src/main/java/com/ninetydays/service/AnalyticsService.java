@@ -145,7 +145,7 @@ public class AnalyticsService {
         LocalDate streakStart = end.minusWeeks(7).plusDays(1);
         LocalDate fetchStart = start.isBefore(streakStart) ? start : streakStart;
         List<TaskCompletion> fetchedCompletions = challengeId != null
-                ? completionRepository.findByChallengeIdAndScheduledDateBetween(challengeId, fetchStart, end)
+                ? completionRepository.findByChallengeIdAndUserIdAndScheduledDateBetween(challengeId, user.getId(), fetchStart, end)
                 : completionRepository.findByUserIdAndScheduledDateBetween(user.getId(), fetchStart, end);
 
         List<TaskCompletion> rangeCompletions = fetchedCompletions.stream()
@@ -198,7 +198,9 @@ public class AnalyticsService {
                 .stream()
                 .collect(Collectors.toMap(ua -> ua.getAchievement().getId(), ua -> ua, (a, b) -> a));
 
-        return defs.stream().map(def -> {
+        return defs.stream()
+                .filter(def -> !Boolean.FALSE.equals(def.getIsPublished()))
+                .map(def -> {
             UserAchievement ua = unlockedMap.get(def.getId());
             return new AchievementDto(
                     def.getId(), def.getCode(), def.getTitle(), def.getDescription(),

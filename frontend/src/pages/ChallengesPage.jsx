@@ -60,7 +60,7 @@ export default function ChallengesPage() {
             </button>
           ))}
         </div>
-        <Link to="/challenges/new" className="btn btn-primary">
+        <Link to="/app/challenges/new" className="btn btn-primary">
           <Plus size={18} /> Create Challenge
         </Link>
       </div>
@@ -73,7 +73,7 @@ export default function ChallengesPage() {
           <p className="small mb-3" style={{ color: 'var(--text-muted)' }}>
             Start a 90-day challenge to build lasting habits and track your progress.
           </p>
-          <Link to="/challenges/new" className="btn btn-primary">
+          <Link to="/app/challenges/new" className="btn btn-primary">
             <Plus size={18} /> Start 90-Day Challenge
           </Link>
         </div>

@@ -2,7 +2,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Target, Calendar, CheckCircle2, Flame, ListChecks, Clock,
-  Plus, ArrowRight, Trophy, Sparkles
+  Plus, ArrowRight, Trophy, Sparkles, Footprints, Droplets, Dumbbell, Utensils
 } from 'lucide-react';
 import {
   Chart as ChartJS,
@@ -15,7 +15,7 @@ import StatCard from '../components/StatCard';
 import TaskCard from '../components/TaskCard';
 import ChallengeCard from '../components/ChallengeCard';
 import IconMapper from '../components/IconMapper';
-import { analyticsService, taskService } from '../services/domainServices';
+import { analyticsService, socialService, taskService, wellnessService } from '../services/domainServices';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 
@@ -25,12 +25,21 @@ export default function DashboardPage() {
   const { user } = useAuth();
   const { addToast } = useToast();
   const [data, setData] = useState(null);
+  const [groups, setGroups] = useState([]);
+  const [wellness, setWellness] = useState({ activity: null, hydration: null });
   const [loading, setLoading] = useState(true);
 
   const loadDashboard = useCallback(async () => {
     try {
-      const res = await analyticsService.getDashboard();
+      const [res, gr, act, hyd] = await Promise.all([
+        analyticsService.getDashboard(),
+        socialService.getGroups().catch(() => []),
+        wellnessService.getActivities().catch(() => null),
+        wellnessService.getHydration().catch(() => null),
+      ]);
       setData(res);
+      setGroups(gr);
+      setWellness({ activity: act, hydration: hyd });
     } catch {
       addToast('Failed to load dashboard', 'error');
     } finally {
@@ -120,13 +129,54 @@ export default function DashboardPage() {
             <p className="mb-0 opacity-90">{data?.motivationalMessage}</p>
           </div>
           <div className="d-flex flex-wrap gap-2">
-            <Link to="/tasks" className="btn btn-light text-primary fw-semibold">
+            <Link to="/app/tasks" className="btn btn-light text-primary fw-semibold">
               <Plus size={16} /> Add Task
             </Link>
-            <Link to="/challenges/new" className="btn btn-outline-light fw-semibold">
+            <Link to="/app/challenges/new" className="btn btn-outline-light fw-semibold">
               New Challenge
             </Link>
           </div>
+        </div>
+      </div>
+
+      {/* Wellness, Activity & Nutrition Quick Strip */}
+      <div className="row g-3 mb-4">
+        <div className="col-md-4">
+          <Link to="/app/tracker" className="text-decoration-none text-reset">
+            <div className="saas-card p-3 h-100 d-flex align-items-center justify-content-between">
+              <div>
+                <div className="small text-muted d-flex align-items-center gap-1"><Footprints size={14} className="text-primary" /> Daily Steps (Manual)</div>
+                <div className="fw-bold fs-5">
+                  {(wellness.activity?.today?.steps ?? 0).toLocaleString()} <span className="small fw-normal text-muted">/ {(wellness.activity?.stepGoal ?? 8000).toLocaleString()}</span>
+                </div>
+              </div>
+              <ArrowRight size={16} className="text-muted" />
+            </div>
+          </Link>
+        </div>
+        <div className="col-md-4">
+          <Link to="/app/nutrition" className="text-decoration-none text-reset">
+            <div className="saas-card p-3 h-100 d-flex align-items-center justify-content-between">
+              <div>
+                <div className="small text-muted d-flex align-items-center gap-1"><Droplets size={14} className="text-info" /> Hydration & Meals</div>
+                <div className="fw-bold fs-5">
+                  {wellness.hydration?.todayWaterMl ?? 0} ml <span className="small fw-normal text-muted">/ {wellness.hydration?.targetMl ?? 2500} ml</span>
+                </div>
+              </div>
+              <Utensils size={16} className="text-success" />
+            </div>
+          </Link>
+        </div>
+        <div className="col-md-4">
+          <Link to="/app/fitness" className="text-decoration-none text-reset">
+            <div className="saas-card p-3 h-100 d-flex align-items-center justify-content-between">
+              <div>
+                <div className="small text-muted d-flex align-items-center gap-1"><Dumbbell size={14} className="text-warning" /> Fitness & Yoga Library</div>
+                <div className="fw-bold fs-6">Browse Beginner–Advanced Plans</div>
+              </div>
+              <ArrowRight size={16} className="text-muted" />
+            </div>
+          </Link>
         </div>
       </div>
 
@@ -199,7 +249,7 @@ export default function DashboardPage() {
                 <h5 className="fw-bold mb-0">Today's Tasks</h5>
                 <div className="small" style={{ color: 'var(--text-muted)' }}>Tap checkbox for instant completion</div>
               </div>
-              <Link to="/tasks" className="btn btn-sm btn-outline-primary">
+              <Link to="/app/tasks" className="btn btn-sm btn-outline-primary">
                 Manage <ArrowRight size={14} />
               </Link>
             </div>
@@ -207,7 +257,7 @@ export default function DashboardPage() {
             {(!data?.todaysTasks || data.todaysTasks.length === 0) ? (
               <div className="text-center py-4">
                 <p className="small mb-3" style={{ color: 'var(--text-muted)' }}>No tasks scheduled for today yet.</p>
-                <Link to="/tasks" className="btn btn-sm btn-primary">Add Your First Task</Link>
+                <Link to="/app/tasks" className="btn btn-sm btn-primary">Add Your First Task</Link>
               </div>
             ) : (
               <div className="d-flex flex-column gap-2">
@@ -245,7 +295,7 @@ export default function DashboardPage() {
           <div className="saas-card">
             <div className="d-flex align-items-center justify-content-between mb-3">
               <h5 className="fw-bold mb-0">Achievement Badges</h5>
-              <Link to="/profile" className="small text-decoration-none" style={{ color: 'var(--primary)' }}>View all</Link>
+              <Link to="/app/profile" className="small text-decoration-none" style={{ color: 'var(--primary)' }}>View all</Link>
             </div>
             <div className="row g-2">
               {(data?.achievements || []).slice(0, 6).map((a) => (
@@ -294,16 +344,39 @@ export default function DashboardPage() {
         <div className="col-12 col-lg-8">
           <div className="d-flex align-items-center justify-content-between mb-3">
             <h5 className="fw-bold mb-0">Active Challenges</h5>
-            <Link to="/challenges" className="small text-decoration-none fw-semibold" style={{ color: 'var(--primary)' }}>
+            <Link to="/app/challenges" className="small text-decoration-none fw-semibold" style={{ color: 'var(--primary)' }}>
               All Challenges
             </Link>
           </div>
-          <div className="row g-3">
+          <div className="row g-3 mb-4">
             {(data?.challenges || []).map((ch) => (
               <div key={ch.id} className="col-12 col-md-6">
                 <ChallengeCard challenge={ch} />
               </div>
             ))}
+          </div>
+
+          <div className="saas-card">
+            <div className="d-flex align-items-center justify-content-between mb-3">
+              <h5 className="fw-bold mb-0">Friends & Squads</h5>
+              <Link to="/app/social" className="small text-decoration-none fw-semibold" style={{ color: 'var(--primary)' }}>
+                Open Squads
+              </Link>
+            </div>
+            {groups.length === 0 ? (
+              <div className="small" style={{ color: 'var(--text-muted)' }}>
+                Join or create a private challenge squad to track streaks alongside friends.
+              </div>
+            ) : (
+              <div className="d-flex flex-column gap-2">
+                {groups.slice(0, 3).map((g) => (
+                  <Link key={g.id} to="/app/social" className="p-2 rounded-3 text-decoration-none d-flex justify-content-between align-items-center" style={{ background: 'var(--bg-surface-alt)', color: 'var(--text-primary)' }}>
+                    <span className="fw-semibold small">{g.name}</span>
+                    <span className="badge rounded-pill bg-primary">{g.memberCount}/{g.maxParticipants}</span>
+                  </Link>
+                ))}
+              </div>
+            )}
           </div>
         </div>
 
@@ -311,7 +384,7 @@ export default function DashboardPage() {
           <div className="saas-card h-100">
             <div className="d-flex align-items-center justify-content-between mb-3">
               <h5 className="fw-bold mb-0">Recent Activity</h5>
-              <Link to="/activity" className="small text-decoration-none" style={{ color: 'var(--primary)' }}>History</Link>
+              <Link to="/app/activity" className="small text-decoration-none" style={{ color: 'var(--primary)' }}>History</Link>
             </div>
             <div className="d-flex flex-column gap-3">
               {(data?.recentActivity || []).slice(0, 6).map((act) => (

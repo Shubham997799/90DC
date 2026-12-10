@@ -18,7 +18,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<ApiResponse<Object>> handleApiException(ApiException ex) {
         return ResponseEntity.status(ex.getStatus())
-                .body(ApiResponse.error(ex.getMessage()));
+                .body(new ApiResponse<>(false, ex.getMessage(), ex.getData()));
     }
 
     @ExceptionHandler(BadCredentialsException.class)

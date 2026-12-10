@@ -20,22 +20,31 @@ public class TaskService {
     private final ChallengeTaskRepository taskRepository;
     private final ChallengeRepository challengeRepository;
     private final TaskCompletionRepository completionRepository;
+    private final UserRepository userRepository;
     private final AuthService authService;
     private final ActivityLogService activityLogService;
     private final StreakAndAchievementService streakAndAchievementService;
+    private final OutboxProcessor outboxProcessor;
+    private final ProductEventService productEventService;
 
     public TaskService(ChallengeTaskRepository taskRepository,
                        ChallengeRepository challengeRepository,
                        TaskCompletionRepository completionRepository,
+                       UserRepository userRepository,
                        AuthService authService,
                        ActivityLogService activityLogService,
-                       StreakAndAchievementService streakAndAchievementService) {
+                       StreakAndAchievementService streakAndAchievementService,
+                       OutboxProcessor outboxProcessor,
+                       ProductEventService productEventService) {
         this.taskRepository = taskRepository;
         this.challengeRepository = challengeRepository;
         this.completionRepository = completionRepository;
+        this.userRepository = userRepository;
         this.authService = authService;
         this.activityLogService = activityLogService;
         this.streakAndAchievementService = streakAndAchievementService;
+        this.outboxProcessor = outboxProcessor;
+        this.productEventService = productEventService;
     }
 
     public boolean isTaskScheduledForDate(ChallengeTask task, Challenge challenge, LocalDate date) {
@@ -147,6 +156,7 @@ public class TaskService {
         task = taskRepository.save(task);
         activityLogService.log(user, challenge, "TASK_CREATED",
                 "Added task: " + task.getTitle(), "Added to " + challenge.getName());
+        productEventService.track(user.getId(), "TASK_CREATED", "WEB", null);
 
         return toResponse(task, "PENDING", null, LocalDate.now());
     }
@@ -211,10 +221,24 @@ public class TaskService {
 
         completion.setStatus(targetStatus);
         if ("COMPLETED".equals(targetStatus)) {
+            boolean wasAlreadyCompleted = completion.getId() != null && completion.getCompletedAt() != null;
             completion.setCompletedAt(LocalDateTime.now());
             activityLogService.log(user, task.getChallenge(), "TASK_COMPLETED",
                     "Completed: " + task.getTitle(), "For date " + targetDate);
+            if (!wasAlreadyCompleted) {
+                int nextXp = (user.getXpPoints() != null ? user.getXpPoints() : 0) + 15;
+                user.setXpPoints(nextXp);
+                user.setLevelNum(Math.max(1, (nextXp / 250) + 1));
+                user.setLastActiveAt(LocalDateTime.now());
+                userRepository.save(user);
+                outboxProcessor.enqueue("TASK_COMPLETED", task.getId(),
+                        "{\"userId\":" + user.getId() + ",\"taskId\":" + task.getId() + "}");
+                productEventService.track(user.getId(), "TASK_COMPLETED", "WEB", null);
+            }
         } else {
+            if ("SKIPPED".equals(targetStatus)) {
+                productEventService.track(user.getId(), "TASK_SKIPPED", "WEB", null);
+            }
             completion.setCompletedAt(null);
         }
         completion = completionRepository.save(completion);

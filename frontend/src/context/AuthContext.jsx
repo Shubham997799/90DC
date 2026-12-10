@@ -1,7 +1,14 @@
 import React, { createContext, useContext, useState } from 'react';
 import { useTheme } from './ThemeContext';
+import { authService } from '../services/domainServices';
 
 const AuthContext = createContext();
+
+export const ADMIN_ROLES = ['SUPER_ADMIN', 'ADMIN', 'SUPPORT', 'ANALYST'];
+
+export function isAdminRole(role) {
+  return ADMIN_ROLES.includes((role || '').toUpperCase());
+}
 
 export function AuthProvider({ children }) {
   const { setTheme } = useTheme();
@@ -25,14 +32,30 @@ export function AuthProvider({ children }) {
     setUser(merged);
   };
 
-  const logout = () => {
+  const logout = async () => {
+    try {
+      await authService.logout();
+    } catch {
+      // Ignore network errors on sign-out
+    }
     localStorage.removeItem('nd_token');
     localStorage.removeItem('nd_user');
+    sessionStorage.clear();
     setUser(null);
+    window.location.replace('/');
   };
 
   return (
-    <AuthContext.Provider value={{ user, isAuthenticated: !!user, loginSuccess, updateUser, logout }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        isAuthenticated: !!user,
+        isAdmin: isAdminRole(user?.role),
+        loginSuccess,
+        updateUser,
+        logout,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );

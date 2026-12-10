@@ -20,11 +20,15 @@ api.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response && error.response.status === 401) {
-      const isAuthPath = window.location.pathname.startsWith('/login') ||
-        window.location.pathname.startsWith('/register');
+      const path = window.location.pathname;
+      const isAuthPath =
+        path.startsWith('/login') ||
+        path.startsWith('/register') ||
+        path.startsWith('/verify-email');
       if (!isAuthPath) {
         localStorage.removeItem('nd_token');
         localStorage.removeItem('nd_user');
+        sessionStorage.clear();
         window.location.href = '/login';
       }
     }

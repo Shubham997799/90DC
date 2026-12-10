@@ -21,23 +21,27 @@ public class CalendarService {
     private final TaskCompletionRepository completionRepository;
     private final AuthService authService;
     private final TaskService taskService;
+    private final ProductEventService productEventService;
 
     public CalendarService(ChallengeRepository challengeRepository,
                            ChallengeDayRepository challengeDayRepository,
                            ChallengeTaskRepository taskRepository,
                            TaskCompletionRepository completionRepository,
                            AuthService authService,
-                           TaskService taskService) {
+                           TaskService taskService,
+                           ProductEventService productEventService) {
         this.challengeRepository = challengeRepository;
         this.challengeDayRepository = challengeDayRepository;
         this.taskRepository = taskRepository;
         this.completionRepository = completionRepository;
         this.authService = authService;
         this.taskService = taskService;
+        this.productEventService = productEventService;
     }
 
     public List<CalendarDaySummary> getChallengeCalendar(Long challengeId) {
         User user = authService.getCurrentUser();
+        productEventService.track(user.getId(), "CALENDAR_VIEWED", "WEB", null);
         Challenge challenge = challengeRepository.findByIdAndUserId(challengeId, user.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Challenge not found"));
 

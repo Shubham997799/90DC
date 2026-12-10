@@ -39,7 +39,7 @@ export default function Navbar({ onMenuClick, pageTitle }) {
       </div>
 
       <div className="d-flex align-items-center gap-2">
-        <Link to="/challenges/new" className="btn btn-primary btn-sm d-none d-sm-inline-flex px-3">
+        <Link to="/app/challenges/new" className="btn btn-primary btn-sm d-none d-sm-inline-flex px-3">
           <Plus size={16} /> New Challenge
         </Link>
 
@@ -55,7 +55,7 @@ export default function Navbar({ onMenuClick, pageTitle }) {
         </button>
 
         <Link
-          to="/notifications"
+          to="/app/notifications"
           className="btn btn-outline-secondary px-2 position-relative"
           aria-label="Notifications"
           style={{ minWidth: 44 }}
@@ -71,7 +71,7 @@ export default function Navbar({ onMenuClick, pageTitle }) {
           )}
         </Link>
 
-        <Link to="/profile" className="text-decoration-none ms-1">
+        <Link to="/app/profile" className="text-decoration-none ms-1">
           <div
             className="d-flex align-items-center justify-content-center fw-bold text-white"
             style={{

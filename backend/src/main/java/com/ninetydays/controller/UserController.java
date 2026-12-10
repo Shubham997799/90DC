@@ -41,4 +41,21 @@ public class UserController {
     public ResponseEntity<ApiResponse<Map<String, Object>>> updateSettings(@RequestBody Map<String, Object> request) {
         return ResponseEntity.ok(ApiResponse.ok("Settings saved", userService.updateSettings(request)));
     }
+
+    @PostMapping("/onboarding-complete")
+    public ResponseEntity<ApiResponse<Void>> completeOnboarding() {
+        userService.completeOnboarding();
+        return ResponseEntity.ok(ApiResponse.ok("Onboarding completed", null));
+    }
+
+    @GetMapping("/export")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> exportMyData() {
+        return ResponseEntity.ok(ApiResponse.ok(userService.exportUserData()));
+    }
+
+    @DeleteMapping("/account")
+    public ResponseEntity<ApiResponse<Void>> deleteMyAccount() {
+        userService.deleteCurrentAccount();
+        return ResponseEntity.ok(ApiResponse.ok("Account permanently deleted", null));
+    }
 }

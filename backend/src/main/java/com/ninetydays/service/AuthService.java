@@ -5,13 +5,12 @@ import com.google.api.client.googleapis.auth.oauth2.GoogleIdTokenVerifier;
 import com.google.api.client.http.javanet.NetHttpTransport;
 import com.google.api.client.json.gson.GsonFactory;
 import com.ninetydays.dto.AuthDtos.*;
+import com.ninetydays.entity.EmailVerificationToken;
 import com.ninetydays.entity.Notification;
 import com.ninetydays.entity.User;
 import com.ninetydays.entity.UserSettings;
 import com.ninetydays.exception.ApiException;
-import com.ninetydays.repository.NotificationRepository;
-import com.ninetydays.repository.UserRepository;
-import com.ninetydays.repository.UserSettingsRepository;
+import com.ninetydays.repository.*;
 import com.ninetydays.security.CustomUserPrincipal;
 import com.ninetydays.security.JwtUtil;
 import org.springframework.beans.factory.annotation.Value;
@@ -25,8 +24,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
-import java.util.Collections;
-import java.util.UUID;
+import java.util.*;
 
 @Service
 public class AuthService {
@@ -34,6 +32,12 @@ public class AuthService {
     private final UserRepository userRepository;
     private final UserSettingsRepository settingsRepository;
     private final NotificationRepository notificationRepository;
+    private final RefreshTokenRepository refreshTokenRepository;
+    private final AdminAuditLogRepository adminAuditLogRepository;
+    private final EmailVerificationTokenRepository emailVerificationTokenRepository;
+    private final EmailDeliveryLogRepository emailDeliveryLogRepository;
+    private final ProductEventService productEventService;
+    private final TransactionalEmailService transactionalEmailService;
     private final PasswordEncoder passwordEncoder;
     private final AuthenticationManager authenticationManager;
     private final JwtUtil jwtUtil;
@@ -41,15 +45,33 @@ public class AuthService {
     @Value("${app.google.client-id:}")
     private String googleClientId;
 
+    @Value("${app.mail.verification-ttl-minutes:30}")
+    private int verificationTtlMinutes;
+
+    @Value("${app.mail.resend-cooldown-seconds:60}")
+    private int resendCooldownSeconds;
+
     public AuthService(UserRepository userRepository,
                        UserSettingsRepository settingsRepository,
                        NotificationRepository notificationRepository,
+                       RefreshTokenRepository refreshTokenRepository,
+                       AdminAuditLogRepository adminAuditLogRepository,
+                       EmailVerificationTokenRepository emailVerificationTokenRepository,
+                       EmailDeliveryLogRepository emailDeliveryLogRepository,
+                       ProductEventService productEventService,
+                       TransactionalEmailService transactionalEmailService,
                        PasswordEncoder passwordEncoder,
                        AuthenticationManager authenticationManager,
                        JwtUtil jwtUtil) {
         this.userRepository = userRepository;
         this.settingsRepository = settingsRepository;
         this.notificationRepository = notificationRepository;
+        this.refreshTokenRepository = refreshTokenRepository;
+        this.adminAuditLogRepository = adminAuditLogRepository;
+        this.emailVerificationTokenRepository = emailVerificationTokenRepository;
+        this.emailDeliveryLogRepository = emailDeliveryLogRepository;
+        this.productEventService = productEventService;
+        this.transactionalEmailService = transactionalEmailService;
         this.passwordEncoder = passwordEncoder;
         this.authenticationManager = authenticationManager;
         this.jwtUtil = jwtUtil;
@@ -67,9 +89,12 @@ public class AuthService {
 
         User user = new User();
         user.setFullName(req.getFullName().trim());
+        user.setUsername(generateUniqueUsername(email.split("@")[0]));
         user.setEmail(email);
         user.setPasswordHash(passwordEncoder.encode(req.getPassword()));
         user.setThemePreference("light");
+        user.setRole("USER");
+        user.setEmailVerified(false);
         user = userRepository.save(user);
 
         UserSettings settings = new UserSettings();
@@ -79,12 +104,65 @@ public class AuthService {
         Notification welcome = new Notification();
         welcome.setUser(user);
         welcome.setTitle("Welcome to 90 DAYS!");
-        welcome.setMessage("Start your first 90-day challenge and build unstoppable momentum.");
+        welcome.setMessage("Verify your email and start your first 90-day challenge.");
         welcome.setType("SYSTEM");
         notificationRepository.save(welcome);
 
+        TransactionalEmailService.EmailDispatchResult dispatch = issueAndSendVerificationToken(user);
+        productEventService.track(user.getId(), "USER_REGISTERED", "WEB", null);
+        AuthResponse resp = new AuthResponse(null, toSummary(user), true);
+        resp.setCooldownSeconds(resendCooldownSeconds);
+        resp.setRemainingSeconds("FAILED".equals(dispatch.status) ? 0 : resendCooldownSeconds);
+        resp.setRetryAfterSeconds(resp.getRemainingSeconds());
+        resp.setCanResend("FAILED".equals(dispatch.status));
+        resp.setDeliveryStatus(dispatch.status);
+        resp.setProviderMessageId(dispatch.providerMessageId);
+        resp.setEmailMasked(dispatch.recipientMasked);
+        return resp;
+    }
+
+    @Transactional
+    public AuthResponse adminLogin(LoginRequest req, String ip) {
+        String email = req.getEmail().trim().toLowerCase();
+        Authentication auth = authenticationManager.authenticate(
+                new UsernamePasswordAuthenticationToken(email, req.getPassword())
+        );
+        User user = (auth.getPrincipal() instanceof CustomUserPrincipal)
+                ? ((CustomUserPrincipal) auth.getPrincipal()).getUser()
+                : userRepository.findByEmail(email).orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "Invalid credentials"));
+
+        String role = user.getRole() != null ? user.getRole().toUpperCase() : "USER";
+        if ("USER".equals(role)) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Administrator privileges required. Customer accounts must sign in at /login.");
+        }
+        if (Boolean.TRUE.equals(user.getIsSuspended())) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "This administrator account is suspended.");
+        }
+        user.setLastActiveAt(LocalDateTime.now());
+        userRepository.save(user);
+
+        com.ninetydays.entity.AdminAuditLog audit = new com.ninetydays.entity.AdminAuditLog();
+        audit.setAdminId(user.getId());
+        audit.setAdminEmail(user.getEmail());
+        audit.setAction("ADMIN_LOGIN");
+        audit.setTargetType("USER");
+        audit.setTargetId(String.valueOf(user.getId()));
+        audit.setDetails("Role: " + role);
+        audit.setIpAddress(ip);
+        adminAuditLogRepository.save(audit);
+
+        productEventService.track(user.getId(), "ADMIN_LOGIN", "ADMIN_PORTAL", null);
         String token = jwtUtil.generateToken(user.getId(), user.getEmail());
         return new AuthResponse(token, toSummary(user));
+    }
+
+    @Transactional
+    public void logout(String refreshToken) {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth != null && auth.getPrincipal() instanceof CustomUserPrincipal) {
+            User current = ((CustomUserPrincipal) auth.getPrincipal()).getUser();
+            refreshTokenRepository.deleteByUserId(current.getId());
+        }
     }
 
     public AuthResponse login(LoginRequest req) {
@@ -98,6 +176,32 @@ public class AuthService {
         } else {
             user = userRepository.findByEmail(email)
                     .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "Invalid credentials"));
+        }
+        if (Boolean.TRUE.equals(user.getIsSuspended())) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Your account has been suspended. Contact support.");
+        }
+        String role = user.getRole() != null ? user.getRole().toUpperCase() : "USER";
+        boolean isAdminAccount = !"USER".equals(role);
+        if (!isAdminAccount && !Boolean.TRUE.equals(user.getEmailVerified())) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "EMAIL_NOT_VERIFIED: Please verify your email address before signing in.");
+        }
+        user.setLastActiveAt(LocalDateTime.now());
+        if (user.getUsername() == null || user.getUsername().isEmpty()) {
+            user.setUsername(generateUniqueUsername(email.split("@")[0]));
+        }
+        userRepository.save(user);
+        if (isAdminAccount) {
+            com.ninetydays.entity.AdminAuditLog audit = new com.ninetydays.entity.AdminAuditLog();
+            audit.setAdminId(user.getId());
+            audit.setAdminEmail(user.getEmail());
+            audit.setAction("ADMIN_LOGIN");
+            audit.setTargetType("USER");
+            audit.setTargetId(String.valueOf(user.getId()));
+            audit.setDetails("Unified /login Role: " + role);
+            adminAuditLogRepository.save(audit);
+            productEventService.track(user.getId(), "ADMIN_LOGIN", "ADMIN_PORTAL", null);
+        } else {
+            productEventService.track(user.getId(), "USER_LOGIN", "WEB", null);
         }
         String token = jwtUtil.generateToken(user.getId(), user.getEmail());
         return new AuthResponse(token, toSummary(user));
@@ -137,6 +241,8 @@ public class AuthService {
             newUser.setAvatarUrl(picture);
             newUser.setPasswordHash(passwordEncoder.encode(UUID.randomUUID().toString()));
             newUser.setThemePreference("light");
+            newUser.setEmailVerified(true);
+            newUser.setEmailVerifiedAt(LocalDateTime.now());
             newUser = userRepository.save(newUser);
 
             UserSettings settings = new UserSettings();
@@ -157,6 +263,19 @@ public class AuthService {
             userRepository.save(user);
         }
 
+        if (Boolean.TRUE.equals(user.getIsSuspended())) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Your account has been suspended. Contact support.");
+        }
+        if (!Boolean.TRUE.equals(user.getEmailVerified())) {
+            user.setEmailVerified(true);
+            user.setEmailVerifiedAt(LocalDateTime.now());
+        }
+        user.setLastActiveAt(LocalDateTime.now());
+        if (user.getUsername() == null || user.getUsername().isEmpty()) {
+            user.setUsername(generateUniqueUsername(email.split("@")[0]));
+        }
+        userRepository.save(user);
+        productEventService.track(user.getId(), "USER_LOGIN", "GOOGLE_OAUTH", null);
         String token = jwtUtil.generateToken(user.getId(), user.getEmail());
         return new AuthResponse(token, toSummary(user));
     }
@@ -169,7 +288,156 @@ public class AuthService {
         user.setResetToken(token);
         user.setResetTokenExpiry(LocalDateTime.now().plusHours(1));
         userRepository.save(user);
+        transactionalEmailService.sendPasswordResetEmail(user.getEmail(), token);
         return token;
+    }
+
+    @Transactional
+    public AuthResponse verifyEmail(String rawToken) {
+        if (rawToken == null || rawToken.trim().isEmpty()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Verification token is required");
+        }
+        String hash = transactionalEmailService.hashToken(rawToken.trim());
+        EmailVerificationToken evt = emailVerificationTokenRepository.findByTokenHash(hash)
+                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Invalid verification token"));
+        if (evt.getConsumedAt() != null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "This verification link has already been used");
+        }
+        if (evt.getExpiresAt().isBefore(LocalDateTime.now())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Verification link has expired. Please request a new one.");
+        }
+        evt.setConsumedAt(LocalDateTime.now());
+        emailVerificationTokenRepository.save(evt);
+
+        User user = evt.getUser();
+        user.setEmailVerified(true);
+        user.setEmailVerifiedAt(LocalDateTime.now());
+        user.setLastActiveAt(LocalDateTime.now());
+        userRepository.save(user);
+
+        productEventService.track(user.getId(), "EMAIL_VERIFIED", "WEB", null);
+        String jwt = jwtUtil.generateToken(user.getId(), user.getEmail());
+        return new AuthResponse(jwt, toSummary(user), false);
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> getVerificationStatus(String rawEmail) {
+        Map<String, Object> status = new HashMap<>();
+        if (rawEmail == null || rawEmail.trim().isEmpty()) {
+            status.put("canResend", true);
+            status.put("remainingSeconds", 0);
+            status.put("retryAfterSeconds", 0);
+            status.put("cooldownSeconds", resendCooldownSeconds);
+            return status;
+        }
+        String email = rawEmail.trim().toLowerCase();
+        status.put("emailMasked", transactionalEmailService.maskEmail(email));
+        status.put("cooldownSeconds", resendCooldownSeconds);
+
+        Optional<User> opt = userRepository.findByEmail(email);
+        if (!opt.isPresent()) {
+            status.put("emailVerified", false);
+            status.put("canResend", true);
+            status.put("remainingSeconds", 0);
+            status.put("retryAfterSeconds", 0);
+            status.put("deliveryStatus", "UNKNOWN");
+            return status;
+        }
+        User user = opt.get();
+        status.put("emailVerified", Boolean.TRUE.equals(user.getEmailVerified()));
+
+        int remaining = computeRemainingCooldownSeconds(user.getId());
+        status.put("remainingSeconds", remaining);
+        status.put("retryAfterSeconds", remaining);
+        status.put("canResend", remaining == 0);
+
+        emailDeliveryLogRepository
+                .findTopByRecipientEmailAndEmailTypeOrderByCreatedAtDesc(email, "EMAIL_VERIFICATION")
+                .ifPresent(log -> {
+                    status.put("deliveryStatus", log.getStatus());
+                    status.put("providerMessageId", log.getProviderMessageId());
+                    status.put("provider", log.getProvider());
+                    status.put("failureReason", log.getErrorMessage());
+                });
+        return status;
+    }
+
+    @Transactional
+    public Map<String, Object> resendVerification(String rawEmail) {
+        Map<String, Object> res = new HashMap<>();
+        res.put("cooldownSeconds", resendCooldownSeconds);
+        if (rawEmail == null || rawEmail.trim().isEmpty()) {
+            res.put("canResend", true);
+            res.put("remainingSeconds", 0);
+            res.put("retryAfterSeconds", 0);
+            res.put("deliveryStatus", "IGNORED");
+            return res;
+        }
+        String email = rawEmail.trim().toLowerCase();
+        res.put("emailMasked", transactionalEmailService.maskEmail(email));
+        Optional<User> opt = userRepository.findByEmail(email);
+        if (!opt.isPresent()) {
+            res.put("canResend", false);
+            res.put("remainingSeconds", resendCooldownSeconds);
+            res.put("retryAfterSeconds", resendCooldownSeconds);
+            res.put("deliveryStatus", "QUEUED");
+            return res;
+        }
+        User user = opt.get();
+        if (Boolean.TRUE.equals(user.getEmailVerified())) {
+            res.put("emailVerified", true);
+            res.put("canResend", false);
+            res.put("remainingSeconds", 0);
+            res.put("retryAfterSeconds", 0);
+            res.put("deliveryStatus", "DELIVERED");
+            return res;
+        }
+
+        int remaining = computeRemainingCooldownSeconds(user.getId());
+        if (remaining > 0) {
+            Map<String, Object> errData = new HashMap<>();
+            errData.put("canResend", false);
+            errData.put("remainingSeconds", remaining);
+            errData.put("retryAfterSeconds", remaining);
+            errData.put("cooldownSeconds", resendCooldownSeconds);
+            errData.put("emailMasked", transactionalEmailService.maskEmail(email));
+            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS,
+                    "Please wait " + remaining + " seconds before requesting another verification email.", errData);
+        }
+
+        TransactionalEmailService.EmailDispatchResult dispatch = issueAndSendVerificationToken(user);
+        int nextCooldown = "FAILED".equals(dispatch.status) ? 0 : resendCooldownSeconds;
+        res.put("canResend", nextCooldown == 0);
+        res.put("remainingSeconds", nextCooldown);
+        res.put("retryAfterSeconds", nextCooldown);
+        res.put("deliveryStatus", dispatch.status);
+        res.put("providerMessageId", dispatch.providerMessageId);
+        res.put("failureReason", dispatch.errorMessage);
+        return res;
+    }
+
+    private int computeRemainingCooldownSeconds(Long userId) {
+        return emailVerificationTokenRepository.findTopByUserIdOrderByCreatedAtDesc(userId)
+                .map(last -> {
+                    LocalDateTime allowedAt = last.getCreatedAt().plusSeconds(resendCooldownSeconds);
+                    LocalDateTime now = LocalDateTime.now();
+                    if (allowedAt.isAfter(now)) {
+                        long secs = java.time.Duration.between(now, allowedAt).getSeconds();
+                        return (int) Math.max(1, secs);
+                    }
+                    return 0;
+                })
+                .orElse(0);
+    }
+
+    private TransactionalEmailService.EmailDispatchResult issueAndSendVerificationToken(User user) {
+        String rawToken = transactionalEmailService.generateRawToken();
+        EmailVerificationToken evt = new EmailVerificationToken();
+        evt.setUser(user);
+        evt.setTokenHash(transactionalEmailService.hashToken(rawToken));
+        evt.setExpiresAt(LocalDateTime.now().plusMinutes(verificationTtlMinutes));
+        emailVerificationTokenRepository.save(evt);
+        return transactionalEmailService.sendVerificationEmail(user.getEmail(), user.getFullName(), rawToken, verificationTtlMinutes);
     }
 
     @Transactional
@@ -198,7 +466,23 @@ public class AuthService {
                 .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "Authenticated user not found"));
     }
 
+    private String generateUniqueUsername(String base) {
+        String clean = base.replaceAll("[^a-zA-Z0-9_]", "").toLowerCase();
+        if (clean.length() < 3) clean = "user";
+        if (clean.length() > 20) clean = clean.substring(0, 20);
+        String candidate = clean;
+        int suffix = 1;
+        while (userRepository.existsByUsernameIgnoreCase(candidate)) {
+            candidate = clean + suffix++;
+        }
+        return candidate;
+    }
+
     public UserSummaryDto toSummary(User u) {
-        return new UserSummaryDto(u.getId(), u.getFullName(), u.getEmail(), u.getAvatarUrl(), u.getBio(), u.getThemePreference());
+        return new UserSummaryDto(
+                u.getId(), u.getFullName(), u.getUsername(), u.getEmail(), u.getAvatarUrl(),
+                u.getBio(), u.getThemePreference(), u.getRole(), u.getXpPoints(),
+                u.getLevelNum(), u.getOnboardingCompleted(), u.getPlanTier(), u.getMfaEnabled()
+        );
     }
 }

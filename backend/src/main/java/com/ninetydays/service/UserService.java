@@ -57,10 +57,16 @@ public class UserService {
         Map<String, Object> profile = new HashMap<>();
         profile.put("id", user.getId());
         profile.put("fullName", user.getFullName());
+        profile.put("username", user.getUsername());
         profile.put("email", user.getEmail());
         profile.put("avatarUrl", user.getAvatarUrl());
         profile.put("bio", user.getBio());
         profile.put("themePreference", user.getThemePreference());
+        profile.put("role", user.getRole());
+        profile.put("xpPoints", user.getXpPoints());
+        profile.put("levelNum", user.getLevelNum());
+        profile.put("onboardingCompleted", user.getOnboardingCompleted());
+        profile.put("planTier", user.getPlanTier());
         profile.put("createdAt", user.getCreatedAt());
         profile.put("activeChallenges", activeChallenges);
         profile.put("completedChallenges", completedChallenges);
@@ -128,6 +134,28 @@ public class UserService {
         }
         settingsRepository.save(settings);
         return toSettingsMap(settings);
+    }
+
+    @Transactional
+    public void completeOnboarding() {
+        User user = authService.getCurrentUser();
+        user.setOnboardingCompleted(true);
+        userRepository.save(user);
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> exportUserData() {
+        Map<String, Object> export = getProfile();
+        User user = authService.getCurrentUser();
+        export.put("challengesCount", challengeRepository.findByUserIdOrderByCreatedAtDesc(user.getId()).size());
+        export.put("exportedAt", LocalDateTime.now());
+        return export;
+    }
+
+    @Transactional
+    public void deleteCurrentAccount() {
+        User user = authService.getCurrentUser();
+        userRepository.delete(user);
     }
 
     private UserSettings getOrCreateSettings(User user) {

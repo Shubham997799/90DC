@@ -28,6 +28,9 @@ public class DemoDataSeeder implements CommandLineRunner {
     private final PasswordEncoder passwordEncoder;
     private final StreakAndAchievementService streakService;
 
+    @org.springframework.beans.factory.annotation.Value("${app.demo.seed-enabled:true}")
+    private boolean demoSeedEnabled;
+
     public DemoDataSeeder(UserRepository userRepository,
                           ChallengeCategoryRepository categoryRepository,
                           ChallengeRepository challengeRepository,
@@ -57,14 +60,51 @@ public class DemoDataSeeder implements CommandLineRunner {
     @Override
     @Transactional
     public void run(String... args) {
+        if (!userRepository.existsByEmail("admin@90days.app")) {
+            User admin = new User();
+            admin.setFullName("90DC Super Admin");
+            admin.setUsername("superadmin");
+            admin.setEmail("admin@90days.app");
+            admin.setPasswordHash(passwordEncoder.encode("Admin@123"));
+            admin.setRole("SUPER_ADMIN");
+            admin.setEmailVerified(true);
+            admin.setEmailVerifiedAt(LocalDateTime.now());
+            admin.setOnboardingCompleted(true);
+            admin.setPlanTier("TEAM");
+            admin = userRepository.save(admin);
+            UserSettings adminSettings = new UserSettings();
+            adminSettings.setUser(admin);
+            settingsRepository.save(adminSettings);
+        }
+
+        if (!demoSeedEnabled) {
+            return;
+        }
+
         if (userRepository.existsByEmail("demo@90days.app")) {
+            userRepository.findByEmail("demo@90days.app").ifPresent(u -> {
+                if (u.getUsername() == null) {
+                    u.setUsername("alexrivera");
+                    u.setXpPoints(1250);
+                    u.setLevelNum(6);
+                    u.setEmailVerified(true);
+                    u.setOnboardingCompleted(true);
+                    userRepository.save(u);
+                }
+            });
             return;
         }
 
         User demo = new User();
         demo.setFullName("Alex Rivera");
+        demo.setUsername("alexrivera");
         demo.setEmail("demo@90days.app");
         demo.setPasswordHash(passwordEncoder.encode("Demo@123"));
+        demo.setEmailVerified(true);
+        demo.setEmailVerifiedAt(LocalDateTime.now());
+        demo.setXpPoints(1250);
+        demo.setLevelNum(6);
+        demo.setOnboardingCompleted(true);
         demo.setBio("Full-stack engineer on a 90-day mission to level up coding, fitness, and deep focus.");
         demo.setThemePreference("light");
         demo = userRepository.save(demo);

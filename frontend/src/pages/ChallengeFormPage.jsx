@@ -64,11 +64,11 @@ export default function ChallengeFormPage() {
       if (isEdit) {
         await challengeService.update(id, form);
         addToast('Challenge updated!');
-        navigate(`/challenges/${id}`);
+        navigate(`/app/challenges/${id}`);
       } else {
         const created = await challengeService.create(form);
         addToast('Challenge created! Let’s add your daily tasks.');
-        navigate(`/challenges/${created.id}`);
+        navigate(`/app/challenges/${created.id}`);
       }
     } catch (err) {
       addToast(err.response?.data?.message || 'Failed to save challenge', 'error');

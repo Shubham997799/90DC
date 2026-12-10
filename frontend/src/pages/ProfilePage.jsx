@@ -61,13 +61,24 @@ export default function ProfilePage() {
           >
             {initials}
           </div>
-          <div>
-            <h4 className="fw-bold mb-1">{profile.fullName}</h4>
+          <div className="flex-grow-1">
+            <div className="d-flex flex-wrap align-items-center gap-2 mb-1">
+              <h4 className="fw-bold mb-0">{profile.fullName}</h4>
+              {profile.username && <span className="badge rounded-pill bg-primary bg-opacity-10 text-primary">@{profile.username}</span>}
+              <span className="badge rounded-pill bg-warning text-dark">Level {profile.levelNum || 1} • {profile.xpPoints || 0} XP</span>
+            </div>
             <div className="small" style={{ color: 'var(--text-muted)' }}>
               {profile.email} • Member since {new Date(profile.createdAt).toLocaleDateString()}
             </div>
             {profile.bio && <p className="small mb-0 mt-2">{profile.bio}</p>}
           </div>
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="btn btn-outline-primary btn-sm align-self-start"
+          >
+            Print / Share Certificate
+          </button>
         </div>
       </div>
 

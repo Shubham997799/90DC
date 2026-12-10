@@ -24,15 +24,18 @@ public class JournalController {
     private final ChallengeRepository challengeRepository;
     private final AuthService authService;
     private final ActivityLogService activityLogService;
+    private final com.ninetydays.service.ProductEventService productEventService;
 
     public JournalController(DailyJournalRepository journalRepository,
                              ChallengeRepository challengeRepository,
                              AuthService authService,
-                             ActivityLogService activityLogService) {
+                             ActivityLogService activityLogService,
+                             com.ninetydays.service.ProductEventService productEventService) {
         this.journalRepository = journalRepository;
         this.challengeRepository = challengeRepository;
         this.authService = authService;
         this.activityLogService = activityLogService;
+        this.productEventService = productEventService;
     }
 
     @GetMapping
@@ -62,6 +65,7 @@ public class JournalController {
         j = journalRepository.save(j);
         activityLogService.log(user, j.getChallenge(), "JOURNAL_ADDED",
                 "Added daily journal entry", "Date: " + j.getJournalDate());
+        productEventService.track(user.getId(), "JOURNAL_SAVED", "WEB", null);
         return ResponseEntity.ok(ApiResponse.ok("Journal entry saved", toMap(j)));
     }
 

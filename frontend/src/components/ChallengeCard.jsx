@@ -86,7 +86,7 @@ export default function ChallengeCard({ challenge, onPauseResume }) {
               {challenge.status === 'ACTIVE' ? <Pause size={14} /> : <Play size={14} />}
             </button>
           )}
-          <Link to={`/challenges/${challenge.id}`} className="btn btn-sm btn-primary">
+          <Link to={`/app/challenges/${challenge.id}`} className="btn btn-sm btn-primary">
             Open <ArrowRight size={14} />
           </Link>
         </div>

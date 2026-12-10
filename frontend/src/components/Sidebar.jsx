@@ -2,21 +2,27 @@ import React from 'react';
 import { NavLink } from 'react-router-dom';
 import {
   LayoutDashboard, Target, CheckSquare, CalendarDays, BarChart3,
-  BookOpen, History, Bell, User, Settings, LogOut, Flame, X
+  BookOpen, History, Bell, User, Settings, LogOut, Flame, X, Users, Rocket,
+  Dumbbell, Utensils, Footprints
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 const NAV_ITEMS = [
-  { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { to: '/challenges', label: 'My Challenges', icon: Target },
-  { to: '/tasks', label: 'Daily Tasks', icon: CheckSquare },
-  { to: '/calendar', label: '90-Day Calendar', icon: CalendarDays },
-  { to: '/analytics', label: 'Analytics', icon: BarChart3 },
-  { to: '/journal', label: 'Daily Journal', icon: BookOpen },
-  { to: '/activity', label: 'Activity History', icon: History },
-  { to: '/notifications', label: 'Notifications', icon: Bell },
-  { to: '/profile', label: 'Profile', icon: User },
-  { to: '/settings', label: 'Settings', icon: Settings },
+  { to: '/app/dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { to: '/app/challenges', label: 'My Challenges', icon: Target },
+  { to: '/app/fitness', label: 'Fitness & Yoga', icon: Dumbbell },
+  { to: '/app/nutrition', label: 'Nutrition & Water', icon: Utensils },
+  { to: '/app/tracker', label: 'Activity Tracker', icon: Footprints },
+  { to: '/app/templates', label: 'Templates', icon: Rocket },
+  { to: '/app/tasks', label: 'Daily Tasks', icon: CheckSquare },
+  { to: '/app/calendar', label: '90-Day Calendar', icon: CalendarDays },
+  { to: '/app/social', label: 'Friends & Squads', icon: Users },
+  { to: '/app/analytics', label: 'Analytics', icon: BarChart3 },
+  { to: '/app/journal', label: 'Daily Journal', icon: BookOpen },
+  { to: '/app/activity', label: 'Activity History', icon: History },
+  { to: '/app/notifications', label: 'Notifications', icon: Bell },
+  { to: '/app/profile', label: 'Profile', icon: User },
+  { to: '/app/settings', label: 'Settings', icon: Settings },
 ];
 
 export default function Sidebar({ isOpen, onClose }) {
@@ -34,14 +40,14 @@ export default function Sidebar({ isOpen, onClose }) {
                 width: 36,
                 height: 36,
                 borderRadius: 10,
-                background: 'linear-gradient(135deg, #6366f1, #8b5cf6)',
+                background: 'linear-gradient(135deg, #2563eb, #7c3aed)',
                 color: '#fff',
               }}
             >
               <Flame size={20} />
             </div>
             <div>
-              <div className="fw-extrabold lh-1" style={{ fontSize: '1.05rem', letterSpacing: '-0.02em' }}>90 DAYS</div>
+              <div className="fw-extrabold lh-1" style={{ fontSize: '1.05rem', letterSpacing: '-0.02em' }}>90DC</div>
               <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>Challenge Your Limits</div>
             </div>
           </div>

@@ -102,10 +102,10 @@ export default function ChallengeDetailsPage() {
           </div>
 
           <div className="d-flex flex-wrap gap-2">
-            <Link to={`/calendar?challengeId=${challenge.id}`} className="btn btn-primary btn-sm">
+            <Link to={`/app/calendar?challengeId=${challenge.id}`} className="btn btn-primary btn-sm">
               <CalendarDays size={16} /> 90-Day Calendar
             </Link>
-            <Link to={`/challenges/${challenge.id}/edit`} className="btn btn-outline-secondary btn-sm">
+            <Link to={`/app/challenges/${challenge.id}/edit`} className="btn btn-outline-secondary btn-sm">
               <Edit2 size={16} /> Edit
             </Link>
             {challenge.status === 'ACTIVE' && (
@@ -164,7 +164,7 @@ export default function ChallengeDetailsPage() {
       <div className="saas-card">
         <div className="d-flex align-items-center justify-content-between mb-3">
           <h5 className="fw-bold mb-0">Today's Tasks ({tasks.length})</h5>
-          <Link to={`/tasks?challengeId=${challenge.id}`} className="btn btn-sm btn-primary">
+          <Link to={`/app/tasks?challengeId=${challenge.id}`} className="btn btn-sm btn-primary">
             <Plus size={16} /> Add / Manage Tasks
           </Link>
         </div>

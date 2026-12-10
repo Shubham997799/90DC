@@ -3,6 +3,7 @@ package com.ninetydays.controller;
 import com.ninetydays.dto.ApiResponse;
 import com.ninetydays.entity.ChallengeCategory;
 import com.ninetydays.repository.ChallengeCategoryRepository;
+import com.ninetydays.service.CacheService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -17,14 +18,17 @@ import java.util.Map;
 public class CategoryController {
 
     private final ChallengeCategoryRepository categoryRepository;
+    private final CacheService cacheService;
 
-    public CategoryController(ChallengeCategoryRepository categoryRepository) {
+    public CategoryController(ChallengeCategoryRepository categoryRepository, CacheService cacheService) {
         this.categoryRepository = categoryRepository;
+        this.cacheService = cacheService;
     }
 
     @GetMapping("/categories")
     public ResponseEntity<ApiResponse<List<ChallengeCategory>>> getCategories() {
-        return ResponseEntity.ok(ApiResponse.ok(categoryRepository.findAll()));
+        List<ChallengeCategory> categories = cacheService.getOrLoad("categories:all", 3600, categoryRepository::findAll);
+        return ResponseEntity.ok(ApiResponse.ok(categories));
     }
 
     @GetMapping("/health")

@@ -24,6 +24,7 @@ public class ChallengeService {
     private final ActivityLogService activityLogService;
     private final TaskService taskService;
     private final StreakAndAchievementService streakAndAchievementService;
+    private final ProductEventService productEventService;
 
     public ChallengeService(ChallengeRepository challengeRepository,
                             ChallengeCategoryRepository categoryRepository,
@@ -33,7 +34,8 @@ public class ChallengeService {
                             AuthService authService,
                             ActivityLogService activityLogService,
                             TaskService taskService,
-                            StreakAndAchievementService streakAndAchievementService) {
+                            StreakAndAchievementService streakAndAchievementService,
+                            ProductEventService productEventService) {
         this.challengeRepository = challengeRepository;
         this.categoryRepository = categoryRepository;
         this.taskRepository = taskRepository;
@@ -43,6 +45,7 @@ public class ChallengeService {
         this.activityLogService = activityLogService;
         this.taskService = taskService;
         this.streakAndAchievementService = streakAndAchievementService;
+        this.productEventService = productEventService;
     }
 
     @org.springframework.transaction.annotation.Transactional(readOnly = true)
@@ -117,6 +120,7 @@ public class ChallengeService {
 
         activityLogService.log(user, challenge, "CHALLENGE_CREATED",
                 "Started challenge: " + challenge.getName(), duration + "-day journey");
+        productEventService.track(user.getId(), "CHALLENGE_CREATED", "WEB", null);
 
         return toResponse(challenge);
     }

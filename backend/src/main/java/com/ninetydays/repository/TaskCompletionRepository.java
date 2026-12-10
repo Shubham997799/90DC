@@ -17,6 +17,9 @@ public interface TaskCompletionRepository extends JpaRepository<TaskCompletion, 
     @Query("SELECT tc FROM TaskCompletion tc JOIN FETCH tc.task t JOIN FETCH tc.challenge c JOIN FETCH c.category WHERE tc.challenge.id = :challengeId AND tc.scheduledDate BETWEEN :start AND :end")
     List<TaskCompletion> findByChallengeIdAndScheduledDateBetween(@Param("challengeId") Long challengeId, @Param("start") LocalDate start, @Param("end") LocalDate end);
 
+    @Query("SELECT tc FROM TaskCompletion tc JOIN FETCH tc.task t JOIN FETCH tc.challenge c JOIN FETCH c.category WHERE tc.challenge.id = :challengeId AND tc.user.id = :userId AND tc.scheduledDate BETWEEN :start AND :end")
+    List<TaskCompletion> findByChallengeIdAndUserIdAndScheduledDateBetween(@Param("challengeId") Long challengeId, @Param("userId") Long userId, @Param("start") LocalDate start, @Param("end") LocalDate end);
+
     @Query("SELECT tc FROM TaskCompletion tc JOIN FETCH tc.task t WHERE tc.user.id = :userId AND tc.scheduledDate = :scheduledDate")
     List<TaskCompletion> findByUserIdAndScheduledDate(@Param("userId") Long userId, @Param("scheduledDate") LocalDate scheduledDate);
 

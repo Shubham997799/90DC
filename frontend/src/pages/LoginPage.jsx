@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { Flame, Eye, EyeOff, ArrowRight, Sparkles } from 'lucide-react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Flame, Eye, EyeOff, ArrowRight, Sparkles, CheckCircle2, ArrowLeft } from 'lucide-react';
 import { authService } from '../services/domainServices';
-import { useAuth } from '../context/AuthContext';
+import { useAuth, isAdminRole } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import VerificationStatusCard from '../components/auth/VerificationStatusCard';
 
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || '374292779795-ad17q3u5djaqvumu17htr9ohc04j8j04.apps.googleusercontent.com';
 
@@ -26,9 +27,16 @@ export default function LoginPage() {
   const [googleLoading, setGoogleLoading] = useState(false);
   const [gsiReady, setGsiReady] = useState(false);
   const [error, setError] = useState('');
+  const [needsVerification, setNeedsVerification] = useState(false);
   const { loginSuccess } = useAuth();
   const { addToast } = useToast();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+
+  const rawRedirect = searchParams.get('redirect') || '';
+  const safeRedirect = rawRedirect.startsWith('/') && !rawRedirect.startsWith('//') && !rawRedirect.startsWith('/admin')
+    ? rawRedirect
+    : '/app/dashboard';
 
   const handleGoogleCredential = useCallback(async (response) => {
     if (!response?.credential) {
@@ -42,13 +50,13 @@ export default function LoginPage() {
       const data = await authService.googleLogin(response.credential);
       loginSuccess(data);
       addToast(`Welcome, ${data.user.fullName}!`);
-      navigate('/dashboard');
+      navigate(safeRedirect, { replace: true });
     } catch (err) {
       setError(err.response?.data?.message || 'Google authentication failed. Please try again.');
     } finally {
       setGoogleLoading(false);
     }
-  }, [loginSuccess, addToast, navigate]);
+  }, [loginSuccess, addToast, navigate, safeRedirect]);
 
   useEffect(() => {
     if (!GOOGLE_CLIENT_ID) return;
@@ -81,7 +89,7 @@ export default function LoginPage() {
   const handleGoogleClick = () => {
     setError('');
     if (!GOOGLE_CLIENT_ID) {
-      setError('Google Sign-In is not configured. Set VITE_GOOGLE_CLIENT_ID in frontend/.env and GOOGLE_CLIENT_ID on the backend.');
+      setError('Google Sign-In is not configured.');
       return;
     }
     if (!gsiReady || !window.google?.accounts?.id) {
@@ -101,14 +109,25 @@ export default function LoginPage() {
     e.preventDefault();
     if (loading || googleLoading) return;
     setError('');
+    setNeedsVerification(false);
     setLoading(true);
     try {
       const data = await authService.login({ email, password });
       loginSuccess(data);
       addToast(`Welcome back, ${data.user.fullName}!`);
-      navigate('/dashboard');
+      if (isAdminRole(data.user?.role)) {
+        navigate('/admin/dashboard', { replace: true });
+      } else {
+        navigate(safeRedirect, { replace: true });
+      }
     } catch (err) {
-      setError(err.response?.data?.message || 'Invalid email or password');
+      const msg = err.response?.data?.message || 'Invalid email or password';
+      if (msg.includes('EMAIL_NOT_VERIFIED')) {
+        setNeedsVerification(true);
+        setError('');
+      } else {
+        setError(msg);
+      }
     } finally {
       setLoading(false);
     }
@@ -122,109 +141,157 @@ export default function LoginPage() {
   const isBusy = loading || googleLoading;
 
   return (
-    <div className="min-vh-100 d-flex align-items-center justify-content-center p-3" style={{ background: 'var(--bg-app)' }}>
-      <div className="saas-card p-4 p-md-5 w-100" style={{ maxWidth: 440 }}>
-        <div className="text-center mb-4">
-          <div
-            className="d-inline-flex align-items-center justify-content-center mb-3"
-            style={{
-              width: 52,
-              height: 52,
-              borderRadius: 16,
-              background: 'linear-gradient(135deg, #6366f1, #8b5cf6)',
-              color: '#fff',
-            }}
-          >
-            <Flame size={28} />
-          </div>
-          <h3 className="fw-bold mb-1">Welcome to 90 DAYS</h3>
-          <p className="small mb-0" style={{ color: 'var(--text-muted)' }}>
-            Sign in to continue your personal transformation
-          </p>
+    <div className="min-vh-100 row g-0" style={{ background: '#f8fafc' }}>
+      {/* Left Lifestyle Visual Column */}
+      <div className="col-lg-6 d-none d-lg-flex position-relative overflow-hidden bg-dark text-white p-5 flex-column justify-content-between">
+        <img
+          src="/images/hero-fitness.jpg"
+          alt="90DC Fitness Transformation"
+          className="position-absolute top-0 start-0 w-100 h-100 object-fit-cover"
+          style={{ opacity: 0.45 }}
+        />
+        <div
+          className="position-absolute top-0 start-0 w-100 h-100"
+          style={{ background: 'linear-gradient(160deg, rgba(15,23,42,0.8) 0%, rgba(79,70,229,0.55) 100%)' }}
+        />
+        <div className="position-relative z-1 d-flex align-items-center justify-content-between">
+          <Link to="/" className="d-flex align-items-center gap-2 text-white text-decoration-none">
+            <div className="d-flex align-items-center justify-content-center rounded-3" style={{ width: 40, height: 40, background: 'linear-gradient(135deg, #2563eb, #7c3aed)' }}>
+              <Flame size={22} />
+            </div>
+            <span className="fw-bold fs-4">90DC</span>
+          </Link>
+          <Link to="/" className="btn btn-sm btn-outline-light rounded-pill px-3">
+            <ArrowLeft size={14} className="me-1" /> Back to Home
+          </Link>
         </div>
 
-        {error && <div className="alert alert-danger py-2 small">{error}</div>}
+        <div className="position-relative z-1" style={{ maxWidth: 460 }}>
+          <span className="badge rounded-pill bg-white text-primary fw-semibold mb-3 px-3 py-2">
+            90 DAYS • ONE MISSION
+          </span>
+          <h1 className="display-6 fw-extrabold mb-3">Show up for yourself today.</h1>
+          <p className="text-white-50 mb-4">
+            Track daily workouts, balanced meals, hydration, and deep focus habits across a clear 90-day timeline.
+          </p>
+          <div className="d-flex flex-column gap-2 small">
+            <div className="d-flex align-items-center gap-2">
+              <CheckCircle2 size={16} className="text-info" /> Fitness, Nutrition & Mindfulness challenges
+            </div>
+            <div className="d-flex align-items-center gap-2">
+              <CheckCircle2 size={16} className="text-info" /> Protected rest days & real streak tracking
+            </div>
+            <div className="d-flex align-items-center gap-2">
+              <CheckCircle2 size={16} className="text-info" /> 100% Free Plan — no hidden paywalls
+            </div>
+          </div>
+        </div>
+      </div>
 
-        <form onSubmit={handleSubmit} className="d-flex flex-column gap-3">
-          <div>
-            <label className="form-label small fw-semibold">Email Address</label>
-            <input
-              type="email"
-              className="form-control"
-              placeholder="you@example.com"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              disabled={isBusy}
-              required
-            />
+      {/* Right Sign-In Form Column */}
+      <div className="col-lg-6 d-flex align-items-center justify-content-center p-4 p-md-5">
+        <div className="saas-card p-4 p-md-5 w-100 bg-white" style={{ maxWidth: 450 }}>
+          <div className="d-flex d-lg-none justify-content-between align-items-center mb-3">
+            <Link to="/" className="text-decoration-none fw-bold d-flex align-items-center gap-2 text-dark">
+              <Flame size={20} className="text-primary" /> 90DC
+            </Link>
+            <Link to="/" className="small text-decoration-none">Home</Link>
           </div>
 
-          <div>
-            <div className="d-flex justify-content-between align-items-center mb-1">
-              <label className="form-label small fw-semibold mb-0">Password</label>
-              <Link to="/forgot-password" className="small text-decoration-none" style={{ color: 'var(--primary)' }}>
-                Forgot password?
-              </Link>
+          <div className="mb-4">
+            <h3 className="fw-bold mb-1">Welcome Back</h3>
+            <p className="small text-muted mb-0">Sign in to continue your 90-day journey</p>
+          </div>
+
+          {error && (
+            <div className="alert alert-danger py-2 small">{error}</div>
+          )}
+
+          {needsVerification && (
+            <div className="border rounded-4 p-3 mb-3 bg-light">
+              <VerificationStatusCard email={email} showSignInLink={false} />
             </div>
-            <div className="position-relative">
+          )}
+
+          <form onSubmit={handleSubmit}>
+            <div className="mb-3">
+              <label className="form-label small fw-semibold">Email Address</label>
               <input
-                type={showPwd ? 'text' : 'password'}
-                className="form-control pe-5"
-                placeholder="Enter your password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                type="email"
+                className="form-control"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@example.com"
                 disabled={isBusy}
                 required
               />
-              <button
-                type="button"
-                onClick={() => setShowPwd(!showPwd)}
-                className="btn btn-link position-absolute top-50 end-0 translate-middle-y text-muted"
-                style={{ minHeight: 'auto' }}
-                tabIndex={-1}
-              >
-                {showPwd ? <EyeOff size={18} /> : <Eye size={18} />}
-              </button>
             </div>
-          </div>
 
-          <button type="submit" className="btn btn-primary w-100 mt-1" disabled={isBusy}>
-            {loading ? 'Signing in...' : <>Sign In <ArrowRight size={18} /></>}
-          </button>
+            <div className="mb-3">
+              <div className="d-flex justify-content-between align-items-center">
+                <label className="form-label small fw-semibold">Password</label>
+                <Link to="/forgot-password" className="small text-decoration-none">Forgot password?</Link>
+              </div>
+              <div className="input-group">
+                <input
+                  type={showPwd ? 'text' : 'password'}
+                  className="form-control"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Enter your password"
+                  disabled={isBusy}
+                  required
+                />
+                <button
+                  type="button"
+                  className="btn btn-outline-secondary"
+                  onClick={() => setShowPwd(!showPwd)}
+                  disabled={isBusy}
+                  aria-label="Toggle password visibility"
+                >
+                  {showPwd ? <EyeOff size={16} /> : <Eye size={16} />}
+                </button>
+              </div>
+            </div>
 
-          <div className="d-flex align-items-center gap-2 my-1">
-            <hr className="flex-grow-1 m-0" style={{ borderColor: 'var(--border-color)' }} />
-            <span className="small text-uppercase fw-semibold" style={{ color: 'var(--text-muted)', fontSize: '0.72rem' }}>or</span>
-            <hr className="flex-grow-1 m-0" style={{ borderColor: 'var(--border-color)' }} />
+            <button
+              type="submit"
+              className="btn btn-primary w-100 py-2 mb-3 fw-semibold rounded-pill"
+              disabled={isBusy}
+              style={{ background: 'linear-gradient(135deg, #2563eb, #7c3aed)', border: 'none' }}
+            >
+              {loading ? 'Signing in...' : <>Sign In <ArrowRight size={16} className="ms-1" /></>}
+            </button>
+          </form>
+
+          <div className="d-flex align-items-center my-3">
+            <hr className="flex-grow-1" style={{ opacity: 0.15 }} />
+            <span className="px-2 text-uppercase text-muted" style={{ fontSize: 11, fontWeight: 600 }}>or</span>
+            <hr className="flex-grow-1" style={{ opacity: 0.15 }} />
           </div>
 
           <button
             type="button"
+            className="btn btn-outline-secondary w-100 py-2 mb-2 d-flex align-items-center justify-content-center gap-2 fw-medium rounded-pill"
             onClick={handleGoogleClick}
             disabled={isBusy}
-            className="btn w-100"
-            style={{
-              backgroundColor: '#ffffff',
-              color: '#1f2937',
-              border: '1px solid #dadce0',
-              fontWeight: 600,
-              boxShadow: '0 1px 2px rgba(0,0,0,0.05)',
-            }}
           >
             <GoogleLogo />
-            <span>{googleLoading ? 'Connecting to Google...' : 'Continue with Google'}</span>
+            <span>{googleLoading ? 'Connecting Google...' : 'Continue with Google'}</span>
           </button>
 
-          <button type="button" onClick={fillDemo} disabled={isBusy} className="btn btn-outline-secondary w-100">
-            <Sparkles size={16} /> Fill Demo Credentials (Day 24 Journey)
+          <button
+            type="button"
+            className="btn btn-light w-100 py-2 mb-3 d-flex align-items-center justify-content-center gap-2 rounded-pill border small"
+            onClick={fillDemo}
+            disabled={isBusy}
+          >
+            <Sparkles size={15} className="text-primary" /> Fill Demo Account (demo@90days.app)
           </button>
-        </form>
 
-        <div className="text-center mt-4 small" style={{ color: 'var(--text-muted)' }}>
-          Don't have an account?{' '}
-          <Link to="/register" className="fw-semibold text-decoration-none" style={{ color: 'var(--primary)' }}>
-            Create one
-          </Link>
+          <p className="text-center small mb-0 text-muted">
+            New to 90DC? <Link to="/register" className="fw-semibold text-decoration-none">Create Free Account</Link>
+          </p>
         </div>
       </div>
     </div>

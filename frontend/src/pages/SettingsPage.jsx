@@ -34,6 +34,25 @@ export default function SettingsPage() {
     }
   };
 
+  const handleExport = async () => {
+    const data = await userService.exportData();
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = '90dc-account-export.json';
+    a.click();
+    URL.revokeObjectURL(url);
+    addToast('Account data exported!');
+  };
+
+  const handleDeleteAccount = async () => {
+    if (!window.confirm('Permanently delete your account and all challenge history? This cannot be undone.')) return;
+    await userService.deleteAccount();
+    localStorage.clear();
+    window.location.href = '/';
+  };
+
   return (
     <AppLayout title="Settings">
       <div className="row g-4" style={{ maxWidth: 820 }}>
@@ -85,6 +104,19 @@ export default function SettingsPage() {
                 <Save size={16} /> Save Settings
               </button>
             </form>
+          </div>
+        </div>
+
+        <div className="col-12">
+          <div className="saas-card d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div>
+              <h6 className="fw-bold mb-1">Privacy & Data Control</h6>
+              <div className="small text-muted">Export your personal data as JSON or permanently delete your account.</div>
+            </div>
+            <div className="d-flex gap-2">
+              <button type="button" onClick={handleExport} className="btn btn-outline-primary btn-sm">Export JSON</button>
+              <button type="button" onClick={handleDeleteAccount} className="btn btn-outline-danger btn-sm">Delete Account</button>
+            </div>
           </div>
         </div>
       </div>

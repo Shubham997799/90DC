@@ -43,6 +43,12 @@ public class AuthController {
         return ResponseEntity.ok(ApiResponse.ok("Signed out successfully", null));
     }
 
+    @PostMapping("/refresh")
+    public ResponseEntity<ApiResponse<AuthResponse>> refresh(@RequestBody Map<String, String> body) {
+        return ResponseEntity.ok(ApiResponse.ok("Session refreshed",
+                authService.refreshSession(body != null ? body.get("refreshToken") : null)));
+    }
+
     @PostMapping("/google")
     public ResponseEntity<ApiResponse<AuthResponse>> googleLogin(@Valid @RequestBody GoogleAuthRequest request) {
         return ResponseEntity.ok(ApiResponse.ok("Google sign-in successful", authService.googleLogin(request)));

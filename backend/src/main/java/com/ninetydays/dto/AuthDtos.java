@@ -124,6 +124,7 @@ public class AuthDtos {
 
     public static class AuthResponse {
         private String token;
+        private String refreshToken;
         private UserSummaryDto user;
         private boolean verificationRequired;
         private Integer cooldownSeconds;
@@ -145,6 +146,8 @@ public class AuthDtos {
         }
 
         public String getToken() { return token; }
+        public String getRefreshToken() { return refreshToken; }
+        public void setRefreshToken(String refreshToken) { this.refreshToken = refreshToken; }
         public UserSummaryDto getUser() { return user; }
         public boolean isVerificationRequired() { return verificationRequired; }
         public Integer getCooldownSeconds() { return cooldownSeconds; }

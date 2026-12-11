@@ -275,5 +275,42 @@ public class BackendIntegrationTests {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"token\":\"" + inviteToken + "\"}"))
                 .andExpect(status().isBadRequest());
+
+        // 11. Persistent session refresh rotation & logout revocation
+        MvcResult loginSess = mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + emailA + "\",\"password\":\"Pass@123\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.refreshToken").isNotEmpty())
+                .andReturn();
+        String rt1 = mapper.readTree(loginSess.getResponse().getContentAsString()).get("data").get("refreshToken").asText();
+
+        MvcResult refreshRes = mockMvc.perform(post("/api/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"refreshToken\":\"" + rt1 + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.token").isNotEmpty())
+                .andExpect(jsonPath("$.data.refreshToken").isNotEmpty())
+                .andReturn();
+        String jwtRefreshed = mapper.readTree(refreshRes.getResponse().getContentAsString()).get("data").get("token").asText();
+        String rt2 = mapper.readTree(refreshRes.getResponse().getContentAsString()).get("data").get("refreshToken").asText();
+
+        // Old rotated refresh token cannot be reused
+        mockMvc.perform(post("/api/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"refreshToken\":\"" + rt1 + "\"}"))
+                .andExpect(status().isUnauthorized());
+
+        // Logout revokes session
+        mockMvc.perform(post("/api/auth/logout")
+                        .header("Authorization", "Bearer " + jwtRefreshed)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"refreshToken\":\"" + rt2 + "\"}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"refreshToken\":\"" + rt2 + "\"}"))
+                .andExpect(status().isUnauthorized());
     }
 }

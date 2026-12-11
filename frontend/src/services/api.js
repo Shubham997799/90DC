@@ -1,8 +1,17 @@
 import axios from 'axios';
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/api';
+const envUrl = import.meta.env.VITE_API_BASE_URL || '';
+const isLocalhostInProd = import.meta.env.PROD && (envUrl.includes('localhost') || envUrl.includes('127.0.0.1'));
+const rawBaseUrl = (
+  (!isLocalhostInProd && envUrl) ||
+  (import.meta.env.PROD ? 'https://nine0dc-1.onrender.com' : 'http://localhost:8080')
+).replace(/\/+$/, '');
+
+export const API_BASE_URL = rawBaseUrl.endsWith('/api') ? rawBaseUrl : `${rawBaseUrl}/api`;
+
 const api = axios.create({
   baseURL: API_BASE_URL,
+  timeout: 25000,
   headers: {
     'Content-Type': 'application/json',
   },
@@ -36,7 +45,7 @@ api.interceptors.response.use(
         try {
           if (!refreshPromise) {
             refreshPromise = axios
-              .post(`${API_BASE_URL}/auth/refresh`, { refreshToken })
+              .post(`${API_BASE_URL}/auth/refresh`, { refreshToken }, { timeout: 25000 })
               .then((res) => {
                 const payload = res.data?.data;
                 if (!payload?.token) throw new Error('No token in refresh response');
@@ -73,6 +82,13 @@ api.interceptors.response.use(
         sessionStorage.clear();
         window.location.href = '/login';
       }
+    }
+
+    if (!error.response) {
+      error.friendlyMessage =
+        error.code === 'ECONNABORTED'
+          ? 'The server took too long to respond. Please try again.'
+          : 'Network error: unable to reach the 90DC server.';
     }
     return Promise.reject(error);
   }

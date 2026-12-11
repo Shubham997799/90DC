@@ -1,8 +1,8 @@
 -- V4: Product Analytics Events, Badge Publishing & Telemetry
 
 ALTER TABLE achievement_definitions
-    ADD COLUMN is_published TINYINT(1) NOT NULL DEFAULT 1 AFTER requirement_value,
-    ADD COLUMN created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP AFTER is_published;
+    ADD COLUMN is_published TINYINT(1) NOT NULL DEFAULT 1,
+    ADD COLUMN created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP;
 
 CREATE TABLE product_events (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,

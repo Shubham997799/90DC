@@ -26,19 +26,22 @@ export default function DashboardPage() {
   const { addToast } = useToast();
   const [data, setData] = useState(null);
   const [groups, setGroups] = useState([]);
+  const [groupChallenges, setGroupChallenges] = useState([]);
   const [wellness, setWellness] = useState({ activity: null, hydration: null });
   const [loading, setLoading] = useState(true);
 
   const loadDashboard = useCallback(async () => {
     try {
-      const [res, gr, act, hyd] = await Promise.all([
+      const [res, gr, gc, act, hyd] = await Promise.all([
         analyticsService.getDashboard(),
         socialService.getGroups().catch(() => []),
+        socialService.getMyGroupChallenges().catch(() => []),
         wellnessService.getActivities().catch(() => null),
         wellnessService.getHydration().catch(() => null),
       ]);
       setData(res);
       setGroups(gr);
+      setGroupChallenges(gc || []);
       setWellness({ activity: act, hydration: hyd });
     } catch {
       addToast('Failed to load dashboard', 'error');
@@ -369,12 +372,23 @@ export default function DashboardPage() {
               </div>
             ) : (
               <div className="d-flex flex-column gap-2">
-                {groups.slice(0, 3).map((g) => (
-                  <Link key={g.id} to="/app/social" className="p-2 rounded-3 text-decoration-none d-flex justify-content-between align-items-center" style={{ background: 'var(--bg-surface-alt)', color: 'var(--text-primary)' }}>
-                    <span className="fw-semibold small">{g.name}</span>
-                    <span className="badge rounded-pill bg-primary">{g.memberCount}/{g.maxParticipants}</span>
-                  </Link>
-                ))}
+                {groups.slice(0, 3).map((g) => {
+                  const squadChallenges = groupChallenges.filter((gc) => gc.groupId === g.id);
+                  return (
+                    <Link key={g.id} to={`/app/social?groupId=${g.id}`} className="p-2 rounded-3 text-decoration-none d-flex justify-content-between align-items-center" style={{ background: 'var(--bg-surface-alt)', color: 'var(--text-primary)' }}>
+                      <div className="min-w-0">
+                        <div className="fw-semibold small text-truncate">{g.name}</div>
+                        {squadChallenges.length > 0 && (
+                          <div className="text-truncate" style={{ fontSize: '0.73rem', color: 'var(--primary)' }}>
+                            {squadChallenges[0].name}
+                            {squadChallenges.length > 1 ? ` +${squadChallenges.length - 1} more` : ''}
+                          </div>
+                        )}
+                      </div>
+                      <span className="badge rounded-pill bg-primary">{g.memberCount}/{g.maxParticipants}</span>
+                    </Link>
+                  );
+                })}
               </div>
             )}
           </div>

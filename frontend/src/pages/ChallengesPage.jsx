@@ -1,15 +1,16 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
-import { Plus } from 'lucide-react';
+import { Plus, Users } from 'lucide-react';
 import AppLayout from '../layouts/AppLayout';
 import ChallengeCard from '../components/ChallengeCard';
-import { challengeService } from '../services/domainServices';
+import { challengeService, socialService } from '../services/domainServices';
 import { useToast } from '../context/ToastContext';
 
 const STATUSES = ['ALL', 'ACTIVE', 'PAUSED', 'COMPLETED', 'ARCHIVED'];
 
 export default function ChallengesPage() {
   const [challenges, setChallenges] = useState([]);
+  const [groupChallenges, setGroupChallenges] = useState([]);
   const [filter, setFilter] = useState('ALL');
   const [loading, setLoading] = useState(true);
   const { addToast } = useToast();
@@ -17,8 +18,12 @@ export default function ChallengesPage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await challengeService.getAll(filter);
+      const [res, gc] = await Promise.all([
+        challengeService.getAll(filter),
+        socialService.getMyGroupChallenges().catch(() => []),
+      ]);
       setChallenges(res);
+      setGroupChallenges(gc || []);
     } catch {
       addToast('Failed to load challenges', 'error');
     } finally {
@@ -84,6 +89,39 @@ export default function ChallengesPage() {
               <ChallengeCard challenge={ch} onPauseResume={handlePauseResume} />
             </div>
           ))}
+        </div>
+      )}
+
+      {groupChallenges.length > 0 && (
+        <div className="mt-5">
+          <div className="d-flex align-items-center justify-content-between mb-3">
+            <h5 className="fw-bold mb-0 d-flex align-items-center gap-2">
+              <Users size={18} style={{ color: 'var(--primary)' }} /> Squad Mutual Challenges
+            </h5>
+            <Link to="/app/social" className="small text-decoration-none fw-semibold" style={{ color: 'var(--primary)' }}>
+              Open Squads
+            </Link>
+          </div>
+          <div className="row g-3">
+            {groupChallenges.map((gc) => (
+              <div key={gc.id} className="col-12 col-md-6 col-xl-4">
+                <Link to={`/app/social?groupId=${gc.groupId}`} className="saas-card d-block text-decoration-none h-100" style={{ color: 'var(--text-primary)' }}>
+                  <div className="d-flex justify-content-between align-items-start gap-2 mb-2">
+                    <span className="badge rounded-pill" style={{ background: 'var(--primary-soft)', color: 'var(--primary)' }}>
+                      {gc.groupName}
+                    </span>
+                    <span className="badge text-bg-light">{gc.categoryName}</span>
+                  </div>
+                  <h6 className="fw-bold mb-1">{gc.name}</h6>
+                  {gc.objective && <p className="small mb-2" style={{ color: 'var(--text-muted)' }}>{gc.objective}</p>}
+                  <div className="small d-flex justify-content-between" style={{ color: 'var(--text-muted)' }}>
+                    <span>Target: {gc.dailyTarget}/day</span>
+                    <span>{gc.durationDays} days</span>
+                  </div>
+                </Link>
+              </div>
+            ))}
+          </div>
         </div>
       )}
     </AppLayout>

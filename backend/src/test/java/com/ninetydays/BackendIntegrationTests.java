@@ -276,6 +276,42 @@ public class BackendIntegrationTests {
                         .content("{\"token\":\"" + inviteToken + "\"}"))
                 .andExpect(status().isBadRequest());
 
+        // 10b. User A creates a mutual squad challenge; User B sees it in squad details, group-challenges, and can check in
+        MvcResult gcRes = mockMvc.perform(post("/api/social/groups/" + grpId + "/challenges")
+                        .header("Authorization", "Bearer " + jwtA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Squad Mutual Sprint\",\"objective\":\"Daily habit\",\"categoryId\":1,\"dailyTarget\":2,\"durationDays\":90}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        long gcId = mapper.readTree(gcRes.getResponse().getContentAsString()).get("data").get("id").asLong();
+
+        mockMvc.perform(get("/api/social/groups")
+                        .header("Authorization", "Bearer " + jwtB))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].id").value(grpId));
+
+        mockMvc.perform(get("/api/social/groups/" + grpId)
+                        .header("Authorization", "Bearer " + jwtB))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.challenges[0].id").value(gcId))
+                .andExpect(jsonPath("$.data.challenges[0].name").value("Squad Mutual Sprint"))
+                .andExpect(jsonPath("$.data.challenges[0].leaderboard.length()").value(2))
+                .andExpect(jsonPath("$.data.messages.length()").value(1));
+
+        mockMvc.perform(get("/api/social/group-challenges")
+                        .header("Authorization", "Bearer " + jwtB))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].id").value(gcId))
+                .andExpect(jsonPath("$.data[0].groupId").value(grpId))
+                .andExpect(jsonPath("$.data[0].name").value("Squad Mutual Sprint"));
+
+        mockMvc.perform(post("/api/social/group-challenges/" + gcId + "/checkin")
+                        .header("Authorization", "Bearer " + jwtB)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"tasksCompleted\":2,\"isRestDay\":false}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.scorePoints").value(100.0));
+
         // 11. Persistent session refresh rotation & logout revocation
         MvcResult loginSess = mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)

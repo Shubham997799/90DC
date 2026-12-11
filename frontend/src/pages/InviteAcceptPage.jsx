@@ -32,7 +32,7 @@ export default function InviteAcceptPage() {
     try {
       const res = await socialService.acceptInvitation(token);
       addToast(`Joined ${res.groupName}!`);
-      navigate('/app/social', { replace: true });
+      navigate(res.groupId ? `/app/social?groupId=${res.groupId}` : '/app/social', { replace: true });
     } catch (err) {
       setError(err.response?.data?.message || 'Could not accept invitation.');
     } finally {

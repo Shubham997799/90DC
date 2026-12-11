@@ -44,6 +44,11 @@ public class SocialController {
         return ResponseEntity.ok(ApiResponse.ok(socialService.getMyGroups()));
     }
 
+    @GetMapping("/group-challenges")
+    public ResponseEntity<ApiResponse<List<Map<String, Object>>>> getMyGroupChallenges() {
+        return ResponseEntity.ok(ApiResponse.ok(socialService.getMyGroupChallenges()));
+    }
+
     @PostMapping("/groups")
     public ResponseEntity<ApiResponse<Map<String, Object>>> createGroup(@RequestBody Map<String, Object> req) {
         return ResponseEntity.ok(ApiResponse.ok("Group created", socialService.createGroup(req)));

@@ -317,7 +317,54 @@ public class SocialService {
         gc.setStatus("ACTIVE");
         gc = groupChallengeRepository.save(gc);
 
+        GroupMessage announcement = new GroupMessage();
+        announcement.setGroup(membership.getGroup());
+        announcement.setUser(me);
+        announcement.setContent("Started a new shared squad challenge: " + gc.getName()
+                + " (Daily target: " + dailyTarget + ", " + duration + " days)");
+        groupMessageRepository.save(announcement);
+
+        List<GroupMembership> squadMembers = membershipRepository.findByGroupIdOrderByJoinedAtAsc(groupId);
+        for (GroupMembership m : squadMembers) {
+            if (!m.getUser().getId().equals(me.getId())) {
+                Notification notif = new Notification();
+                notif.setUser(m.getUser());
+                notif.setTitle("New Squad Challenge");
+                notif.setMessage("@" + me.getUsername() + " launched \"" + gc.getName()
+                        + "\" in " + membership.getGroup().getName() + ".");
+                notif.setType("SYSTEM");
+                notificationRepository.save(notif);
+            }
+        }
+
         return Collections.singletonMap("id", gc.getId());
+    }
+
+    public List<Map<String, Object>> getMyGroupChallenges() {
+        User me = authService.getCurrentUser();
+        List<GroupMembership> memberships = membershipRepository.findByUserIdWithGroup(me.getId());
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (GroupMembership gm : memberships) {
+            ChallengeGroup g = gm.getGroup();
+            List<GroupChallenge> challenges = groupChallengeRepository.findByGroupIdOrderByCreatedAtDesc(g.getId());
+            for (GroupChallenge gc : challenges) {
+                Map<String, Object> item = new HashMap<>();
+                item.put("id", gc.getId());
+                item.put("groupId", g.getId());
+                item.put("groupName", g.getName());
+                item.put("myRole", gm.getRole());
+                item.put("name", gc.getName());
+                item.put("objective", gc.getObjective());
+                item.put("categoryName", gc.getCategory().getName());
+                item.put("startDate", gc.getStartDate());
+                item.put("endDate", gc.getEndDate());
+                item.put("durationDays", gc.getDurationDays());
+                item.put("dailyTarget", gc.getDailyTarget());
+                item.put("status", gc.getStatus());
+                result.add(item);
+            }
+        }
+        return result;
     }
 
     @Transactional

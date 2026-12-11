@@ -83,6 +83,7 @@ export const socialService = {
   sendFriendRequest: (username) => api.post('/social/friends/request', { username }).then((r) => r.data.data),
   updateFriendship: (id, action) => api.patch(`/social/friends/${id}/${action}`).then((r) => r.data),
   getGroups: () => api.get('/social/groups').then((r) => r.data.data),
+  getMyGroupChallenges: () => api.get('/social/group-challenges').then((r) => r.data.data),
   createGroup: (data) => api.post('/social/groups', data).then((r) => r.data.data),
   joinGroup: (inviteCode) => api.post('/social/groups/join', { inviteCode }).then((r) => r.data.data),
   getGroupDetails: (id) => api.get(`/social/groups/${id}`).then((r) => r.data.data),

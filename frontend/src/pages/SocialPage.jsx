@@ -20,6 +20,19 @@ export default function SocialPage() {
   const [groupInvites, setGroupInvites] = useState([]);
   const { addToast } = useToast();
 
+  const openGroup = useCallback(async (groupId) => {
+    try {
+      const [detail, invs] = await Promise.all([
+        socialService.getGroupDetails(groupId),
+        socialService.getGroupInvitations(groupId).catch(() => []),
+      ]);
+      setSelectedGroup(detail);
+      setGroupInvites(invs || []);
+    } catch {
+      addToast('Failed to load group', 'error');
+    }
+  }, [addToast]);
+
   const loadAll = useCallback(async () => {
     try {
       const [fr, gr, cats] = await Promise.all([
@@ -33,27 +46,24 @@ export default function SocialPage() {
       if (cats.length > 0 && !newChallenge.categoryId) {
         setNewChallenge((c) => ({ ...c, categoryId: cats[0].id }));
       }
+      if (gr.length > 0) {
+        const requestedId = Number(new URLSearchParams(window.location.search).get('groupId'));
+        const target = gr.find((g) => g.id === requestedId) || gr[0];
+        setSelectedGroup((prev) => {
+          if (!prev || (requestedId && prev.id !== requestedId)) {
+            openGroup(target.id);
+          }
+          return prev;
+        });
+      }
     } catch {
       addToast('Failed to load social data', 'error');
     }
-  }, [addToast]);
+  }, [addToast, openGroup]);
 
   useEffect(() => {
     loadAll();
   }, [loadAll]);
-
-  const openGroup = async (groupId) => {
-    try {
-      const [detail, invs] = await Promise.all([
-        socialService.getGroupDetails(groupId),
-        socialService.getGroupInvitations(groupId).catch(() => []),
-      ]);
-      setSelectedGroup(detail);
-      setGroupInvites(invs || []);
-    } catch {
-      addToast('Failed to load group', 'error');
-    }
-  };
 
   const handleInviteByEmail = async (e) => {
     e.preventDefault();
@@ -359,6 +369,17 @@ export default function SocialPage() {
                     </div>
                   </div>
                 ))}
+
+                {(!selectedGroup.challenges || selectedGroup.challenges.length === 0) && (
+                  <div className="saas-card text-center py-4">
+                    <div className="fw-semibold mb-1">No shared squad challenges yet</div>
+                    <div className="small text-muted">
+                      {selectedGroup.myRole === 'OWNER' || selectedGroup.myRole === 'MODERATOR'
+                        ? 'Launch a shared challenge below so every squad member can track and check in together.'
+                        : 'Once the squad owner launches a shared challenge, it will appear right here.'}
+                    </div>
+                  </div>
+                )}
 
                 {(selectedGroup.myRole === 'OWNER' || selectedGroup.myRole === 'MODERATOR') && (
                   <div className="saas-card">

@@ -1,7 +1,7 @@
 -- V3: 90DC 2027 Platform Expansion (Admin RBAC, Social/Groups, Templates, XP, Security, Outbox, Indexes)
 
 ALTER TABLE users
-    ADD COLUMN username VARCHAR(60) UNIQUE AFTER full_name,
+    ADD COLUMN username VARCHAR(60) AFTER full_name,
     ADD COLUMN role VARCHAR(30) NOT NULL DEFAULT 'USER' AFTER theme_preference,
     ADD COLUMN email_verified TINYINT(1) NOT NULL DEFAULT 1 AFTER role,
     ADD COLUMN mfa_enabled TINYINT(1) NOT NULL DEFAULT 0 AFTER email_verified,
@@ -13,6 +13,7 @@ ALTER TABLE users
     ADD COLUMN is_suspended TINYINT(1) NOT NULL DEFAULT 0 AFTER plan_tier,
     ADD COLUMN last_active_at DATETIME AFTER is_suspended;
 
+CREATE UNIQUE INDEX uk_users_username ON users (username);
 CREATE INDEX idx_users_role_created ON users (role, created_at);
 CREATE INDEX idx_users_last_active ON users (last_active_at);
 CREATE INDEX idx_completions_user_status_date ON task_completions (user_id, status, scheduled_date);

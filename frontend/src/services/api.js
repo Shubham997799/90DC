@@ -8,6 +8,8 @@ const api = axios.create({
   },
 });
 
+let refreshPromise = null;
+
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem('nd_token');
   if (token) {
@@ -18,8 +20,47 @@ api.interceptors.request.use((config) => {
 
 api.interceptors.response.use(
   (response) => response,
-  (error) => {
-    if (error.response && error.response.status === 401) {
+  async (error) => {
+    const originalRequest = error.config;
+    const reqUrl = originalRequest?.url || '';
+    const isAuthApi =
+      reqUrl.includes('/auth/login') ||
+      reqUrl.includes('/auth/register') ||
+      reqUrl.includes('/auth/refresh') ||
+      reqUrl.includes('/auth/verify-email');
+
+    if (error.response && error.response.status === 401 && !isAuthApi && !originalRequest?._retry) {
+      const refreshToken = localStorage.getItem('nd_refresh_token');
+      if (refreshToken) {
+        originalRequest._retry = true;
+        try {
+          if (!refreshPromise) {
+            refreshPromise = axios
+              .post(`${API_BASE_URL}/auth/refresh`, { refreshToken })
+              .then((res) => {
+                const payload = res.data?.data;
+                if (!payload?.token) throw new Error('No token in refresh response');
+                localStorage.setItem('nd_token', payload.token);
+                if (payload.refreshToken) {
+                  localStorage.setItem('nd_refresh_token', payload.refreshToken);
+                }
+                if (payload.user) {
+                  localStorage.setItem('nd_user', JSON.stringify(payload.user));
+                }
+                return payload.token;
+              })
+              .finally(() => {
+                refreshPromise = null;
+              });
+          }
+          const newToken = await refreshPromise;
+          originalRequest.headers.Authorization = `Bearer ${newToken}`;
+          return api(originalRequest);
+        } catch {
+          // Refresh failed -> fall through to sign-out redirect
+        }
+      }
+
       const path = window.location.pathname;
       const isAuthPath =
         path.startsWith('/login') ||
@@ -27,6 +68,7 @@ api.interceptors.response.use(
         path.startsWith('/verify-email');
       if (!isAuthPath) {
         localStorage.removeItem('nd_token');
+        localStorage.removeItem('nd_refresh_token');
         localStorage.removeItem('nd_user');
         sessionStorage.clear();
         window.location.href = '/login';

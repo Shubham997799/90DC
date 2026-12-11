@@ -3,7 +3,8 @@ import api from './api';
 export const authService = {
   login: (data) => api.post('/auth/login', data).then((r) => r.data.data),
   adminLogin: (data) => api.post('/auth/admin/login', data).then((r) => r.data.data),
-  logout: () => api.post('/auth/logout').catch(() => {}),
+  logout: () =>
+    api.post('/auth/logout', { refreshToken: localStorage.getItem('nd_refresh_token') }).catch(() => {}),
   googleLogin: (idToken) => api.post('/auth/google', { idToken }).then((r) => r.data.data),
   register: (data) => api.post('/auth/register', data).then((r) => r.data.data),
   forgotPassword: (data) => api.post('/auth/forgot-password', data).then((r) => r.data),

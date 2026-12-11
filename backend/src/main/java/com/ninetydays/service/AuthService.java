@@ -7,6 +7,7 @@ import com.google.api.client.json.gson.GsonFactory;
 import com.ninetydays.dto.AuthDtos.*;
 import com.ninetydays.entity.EmailVerificationToken;
 import com.ninetydays.entity.Notification;
+import com.ninetydays.entity.RefreshToken;
 import com.ninetydays.entity.User;
 import com.ninetydays.entity.UserSettings;
 import com.ninetydays.exception.ApiException;
@@ -50,6 +51,9 @@ public class AuthService {
 
     @Value("${app.mail.resend-cooldown-seconds:60}")
     private int resendCooldownSeconds;
+
+    @Value("${app.jwt.refresh-expiration-days:90}")
+    private int refreshExpirationDays;
 
     public AuthService(UserRepository userRepository,
                        UserSettingsRepository settingsRepository,
@@ -152,19 +156,62 @@ public class AuthService {
         adminAuditLogRepository.save(audit);
 
         productEventService.track(user.getId(), "ADMIN_LOGIN", "ADMIN_PORTAL", null);
-        String token = jwtUtil.generateToken(user.getId(), user.getEmail());
-        return new AuthResponse(token, toSummary(user));
+        return buildAuthenticatedResponse(user);
     }
 
     @Transactional
-    public void logout(String refreshToken) {
+    public void logout(String rawRefreshToken) {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth != null && auth.getPrincipal() instanceof CustomUserPrincipal) {
             User current = ((CustomUserPrincipal) auth.getPrincipal()).getUser();
             refreshTokenRepository.deleteByUserId(current.getId());
+        } else if (rawRefreshToken != null && !rawRefreshToken.trim().isEmpty()) {
+            String hash = transactionalEmailService.hashToken(rawRefreshToken.trim());
+            refreshTokenRepository.findByTokenHash(hash).ifPresent(rt -> {
+                rt.setRevokedAt(LocalDateTime.now());
+                refreshTokenRepository.save(rt);
+            });
         }
     }
 
+    @Transactional
+    public AuthResponse refreshSession(String rawRefreshToken) {
+        if (rawRefreshToken == null || rawRefreshToken.trim().isEmpty()) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "Refresh token required");
+        }
+        String hash = transactionalEmailService.hashToken(rawRefreshToken.trim());
+        RefreshToken rt = refreshTokenRepository.findByTokenHash(hash)
+                .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "Invalid refresh token"));
+        LocalDateTime now = LocalDateTime.now();
+        if (rt.getRevokedAt() != null || rt.getExpiresAt().isBefore(now)) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "Session expired. Please sign in again.");
+        }
+        User user = rt.getUser();
+        if (Boolean.TRUE.equals(user.getIsSuspended())) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Your account has been suspended. Contact support.");
+        }
+        rt.setRevokedAt(now);
+        refreshTokenRepository.save(rt);
+        user.setLastActiveAt(now);
+        userRepository.save(user);
+        return buildAuthenticatedResponse(user);
+    }
+
+    private AuthResponse buildAuthenticatedResponse(User user) {
+        String jwt = jwtUtil.generateToken(user.getId(), user.getEmail());
+        String rawRefresh = transactionalEmailService.generateRawToken();
+        RefreshToken rt = new RefreshToken();
+        rt.setUser(user);
+        rt.setTokenHash(transactionalEmailService.hashToken(rawRefresh));
+        rt.setExpiresAt(LocalDateTime.now().plusDays(refreshExpirationDays));
+        refreshTokenRepository.save(rt);
+
+        AuthResponse resp = new AuthResponse(jwt, toSummary(user), false);
+        resp.setRefreshToken(rawRefresh);
+        return resp;
+    }
+
+    @Transactional
     public AuthResponse login(LoginRequest req) {
         String email = req.getEmail().trim().toLowerCase();
         Authentication auth = authenticationManager.authenticate(
@@ -203,8 +250,7 @@ public class AuthService {
         } else {
             productEventService.track(user.getId(), "USER_LOGIN", "WEB", null);
         }
-        String token = jwtUtil.generateToken(user.getId(), user.getEmail());
-        return new AuthResponse(token, toSummary(user));
+        return buildAuthenticatedResponse(user);
     }
 
     @Transactional
@@ -276,8 +322,7 @@ public class AuthService {
         }
         userRepository.save(user);
         productEventService.track(user.getId(), "USER_LOGIN", "GOOGLE_OAUTH", null);
-        String token = jwtUtil.generateToken(user.getId(), user.getEmail());
-        return new AuthResponse(token, toSummary(user));
+        return buildAuthenticatedResponse(user);
     }
 
     @Transactional
@@ -316,8 +361,7 @@ public class AuthService {
         userRepository.save(user);
 
         productEventService.track(user.getId(), "EMAIL_VERIFIED", "WEB", null);
-        String jwt = jwtUtil.generateToken(user.getId(), user.getEmail());
-        return new AuthResponse(jwt, toSummary(user), false);
+        return buildAuthenticatedResponse(user);
     }
 
     @Transactional(readOnly = true)

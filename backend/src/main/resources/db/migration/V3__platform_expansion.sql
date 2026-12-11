@@ -1,17 +1,17 @@
 -- V3: 90DC 2027 Platform Expansion (Admin RBAC, Social/Groups, Templates, XP, Security, Outbox, Indexes)
 
 ALTER TABLE users
-    ADD COLUMN username VARCHAR(60) AFTER full_name,
-    ADD COLUMN role VARCHAR(30) NOT NULL DEFAULT 'USER' AFTER theme_preference,
-    ADD COLUMN email_verified TINYINT(1) NOT NULL DEFAULT 1 AFTER role,
-    ADD COLUMN mfa_enabled TINYINT(1) NOT NULL DEFAULT 0 AFTER email_verified,
-    ADD COLUMN mfa_secret VARCHAR(120) AFTER mfa_enabled,
-    ADD COLUMN xp_points INT NOT NULL DEFAULT 0 AFTER mfa_secret,
-    ADD COLUMN level_num INT NOT NULL DEFAULT 1 AFTER xp_points,
-    ADD COLUMN onboarding_completed TINYINT(1) NOT NULL DEFAULT 0 AFTER level_num,
-    ADD COLUMN plan_tier VARCHAR(20) NOT NULL DEFAULT 'FREE' AFTER onboarding_completed,
-    ADD COLUMN is_suspended TINYINT(1) NOT NULL DEFAULT 0 AFTER plan_tier,
-    ADD COLUMN last_active_at DATETIME AFTER is_suspended;
+    ADD COLUMN username VARCHAR(60),
+    ADD COLUMN role VARCHAR(30) NOT NULL DEFAULT 'USER',
+    ADD COLUMN email_verified TINYINT(1) NOT NULL DEFAULT 1,
+    ADD COLUMN mfa_enabled TINYINT(1) NOT NULL DEFAULT 0,
+    ADD COLUMN mfa_secret VARCHAR(120),
+    ADD COLUMN xp_points INT NOT NULL DEFAULT 0,
+    ADD COLUMN level_num INT NOT NULL DEFAULT 1,
+    ADD COLUMN onboarding_completed TINYINT(1) NOT NULL DEFAULT 0,
+    ADD COLUMN plan_tier VARCHAR(20) NOT NULL DEFAULT 'FREE',
+    ADD COLUMN is_suspended TINYINT(1) NOT NULL DEFAULT 0,
+    ADD COLUMN last_active_at DATETIME;
 
 CREATE UNIQUE INDEX uk_users_username ON users (username);
 CREATE INDEX idx_users_role_created ON users (role, created_at);

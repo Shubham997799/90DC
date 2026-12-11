@@ -1,12 +1,12 @@
 -- V5: Fitness, Mindfulness, Nutrition, Hydration, Activity Tracking & Template Governance
 
 ALTER TABLE challenge_templates
-    ADD COLUMN difficulty VARCHAR(20) NOT NULL DEFAULT 'BEGINNER' AFTER icon,
-    ADD COLUMN schedule_hint VARCHAR(120) AFTER difficulty,
-    ADD COLUMN equipment_needed VARCHAR(160) AFTER schedule_hint,
-    ADD COLUMN safety_guidance VARCHAR(400) AFTER equipment_needed,
-    ADD COLUMN xp_reward INT NOT NULL DEFAULT 300 AFTER safety_guidance,
-    ADD COLUMN is_published TINYINT(1) NOT NULL DEFAULT 1 AFTER xp_reward;
+    ADD COLUMN difficulty VARCHAR(20) NOT NULL DEFAULT 'BEGINNER',
+    ADD COLUMN schedule_hint VARCHAR(120),
+    ADD COLUMN equipment_needed VARCHAR(160),
+    ADD COLUMN safety_guidance VARCHAR(400),
+    ADD COLUMN xp_reward INT NOT NULL DEFAULT 300,
+    ADD COLUMN is_published TINYINT(1) NOT NULL DEFAULT 1;
 
 CREATE TABLE wellness_activity_logs (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,

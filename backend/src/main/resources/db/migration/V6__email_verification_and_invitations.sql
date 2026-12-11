@@ -1,7 +1,7 @@
 -- V6: Email Verification Tokens, Group Invitations, and Transactional Email Delivery Logs
 
 ALTER TABLE users
-    ADD COLUMN email_verified_at DATETIME NULL AFTER email_verified;
+    ADD COLUMN email_verified_at DATETIME NULL;
 
 UPDATE users SET email_verified = 1, email_verified_at = NOW() WHERE email_verified = 1 AND email_verified_at IS NULL;
 

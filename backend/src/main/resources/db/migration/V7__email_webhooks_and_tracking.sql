@@ -1,10 +1,10 @@
 -- V7: Email Delivery Tracking Columns & Idempotent Provider Webhook Events
 
 ALTER TABLE email_delivery_logs
-    ADD COLUMN event_id VARCHAR(64) NULL AFTER id,
-    ADD COLUMN recipient_masked VARCHAR(160) NULL AFTER recipient_email,
-    ADD COLUMN retry_count INT NOT NULL DEFAULT 0 AFTER error_message,
-    ADD COLUMN updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP AFTER created_at;
+    ADD COLUMN event_id VARCHAR(64) NULL,
+    ADD COLUMN recipient_masked VARCHAR(160) NULL,
+    ADD COLUMN retry_count INT NOT NULL DEFAULT 0,
+    ADD COLUMN updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP;
 
 CREATE INDEX idx_edl_msg_id ON email_delivery_logs (provider_message_id);
 
